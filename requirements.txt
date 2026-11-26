@@ -1,5 +1,13 @@
-ultralytics>=8.4,<9
-PyYAML>=6,<7
-Pillow>=10,<13
+# Runtime inference, identity recognition, tracking, and FastAPI server (lightweight, no training needed)
+onnxruntime>=1.18,<2
+opencv-python-headless>=4.9,<6
+fastapi>=0.110,<1
+uvicorn>=0.29,<1
+python-multipart>=0.0.9,<1
 numpy>=1.26,<3
+scipy>=1.12,<2
+Pillow>=10,<13
+PyYAML>=6,<7
 pandas>=2.0,<4
+# Optional (only needed for training / Colab scripts/run.py):
+# ultralytics>=8.4,<9

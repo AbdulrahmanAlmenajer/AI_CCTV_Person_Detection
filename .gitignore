@@ -40,6 +40,12 @@ yolov8*.pt
 *.key
 roboflow_api_key*
 
+# Local enrolled identity photos / embeddings (privacy)
+identities/*.json
+identities/*.npz
+identities/*.jpg
+identities/*.png
+
 # OS & Editor Files
 .DS_Store
 Thumbs.db

@@ -559,10 +559,44 @@
             </p>
           </div>
 
-          <div id="singleApiBox" class="hidden">
-            <label for="singleApiUrl" class="block text-xs font-semibold text-[#1E293B] mb-1">رابط FastAPI (/predict)</label>
-            <input id="singleApiUrl" type="url" dir="ltr" value="http://localhost:8000/predict"
-              class="w-full px-3 py-2 rounded-[8px] bg-white border border-[#CBD5E1] text-xs font-mono text-[#1E293B]" />
+          <div id="singleApiBox" class="hidden space-y-2.5">
+            <div>
+              <label for="singleApiUrl" class="block text-xs font-semibold text-[#1E293B] mb-1">رابط FastAPI (/predict)</label>
+              <input id="singleApiUrl" type="url" dir="ltr" value="http://localhost:8000/predict"
+                class="w-full px-3 py-2 rounded-[8px] bg-white border border-[#CBD5E1] text-xs font-mono text-[#1E293B]" />
+            </div>
+            <div class="p-2.5 rounded-[8px] bg-[#F8FAFC] border border-[#DCE3EC] space-y-1.5 text-[11px]">
+              <label class="flex items-center justify-between cursor-pointer">
+                <span class="font-semibold text-[#0F2744]">التعرف على الهويات المسجلة (YuNet+SFace/OSNet)</span>
+                <input id="singleIdentifyChk" type="checkbox" checked class="w-3.5 h-3.5 accent-[#0F2744]" />
+              </label>
+              <label class="flex items-center justify-between cursor-pointer">
+                <span>تحسين الإضاءة الليلية (CLAHE)</span>
+                <input id="singleLowLightChk" type="checkbox" class="w-3.5 h-3.5 accent-[#0F2744]" />
+              </label>
+              <label class="flex items-center justify-between cursor-pointer">
+                <span>تقطيع المشهد للأشخاص الصغار (SAHI)</span>
+                <input id="singleSahiChk" type="checkbox" class="w-3.5 h-3.5 accent-[#0F2744]" />
+              </label>
+            </div>
+            <div class="p-2.5 rounded-[8px] bg-[#F8FAFC] border border-[#DCE3EC] space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-[#0F2744]">إدارة الهويات المسجلة</span>
+                <button id="refreshIdentitiesBtn" type="button" class="text-[11px] font-semibold text-[#0F2744] hover:underline cursor-pointer">تحديث</button>
+              </div>
+              <input id="enrollNameInput" type="text" placeholder="اسم الشخص (مثال: أحمد)"
+                class="w-full px-2.5 py-1.5 rounded-[6px] bg-white border border-[#CBD5E1] text-xs" />
+              <div class="flex gap-1.5">
+                <input id="enrollFileInput" type="file" accept="image/*" class="hidden" />
+                <button id="enrollPickBtn" type="button"
+                  class="flex-1 py-1.5 px-2 rounded-[6px] bg-white hover:bg-[#EBF0F7] border border-[#CBD5E1] text-[11px] font-semibold cursor-pointer">
+                  اختيار صورة + تسجيل
+                </button>
+              </div>
+              <div id="identityListBox" class="space-y-1 max-h-28 overflow-y-auto text-[11px] text-[#64748B]">
+                <span>اضغط «تحديث» لعرض الهويات عند تشغيل الخادم.</span>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -736,9 +770,10 @@
               نسخ الأمر
             </button>
           </div>
-          <pre id="codeLocalCmd" dir="ltr" class="p-3 rounded-[8px] bg-[#141B24] text-slate-100 font-mono text-[11px] overflow-x-auto">python -m http.server 8000
-# افتح الرابط في المتصفح:
-# http://localhost:8000/cctv_target_search.html</pre>
+          <pre id="codeLocalCmd" dir="ltr" class="p-3 rounded-[8px] bg-[#141B24] text-slate-100 font-mono text-[11px] overflow-x-auto"># تشغيل خادم بايثون الخفيف المدمج (ONNX + الهويات + الواجهة):
+python scripts/cctv_cli.py serve --port 8000
+# ثم افتح الرابط في المتصفح:
+# http://localhost:8000</pre>
         </div>
 
         <!-- كود FastAPI Re-ID المتقدم -->
@@ -1006,6 +1041,14 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         singleOnnxStatus: $('singleOnnxStatus'),
         singleApiBox: $('singleApiBox'),
         singleApiUrl: $('singleApiUrl'),
+        singleIdentifyChk: $('singleIdentifyChk'),
+        singleLowLightChk: $('singleLowLightChk'),
+        singleSahiChk: $('singleSahiChk'),
+        refreshIdentitiesBtn: $('refreshIdentitiesBtn'),
+        enrollNameInput: $('enrollNameInput'),
+        enrollFileInput: $('enrollFileInput'),
+        enrollPickBtn: $('enrollPickBtn'),
+        identityListBox: $('identityListBox'),
         singleImageDropzone: $('singleImageDropzone'),
         singleImageInput: $('singleImageInput'),
         singleImagePill: $('singleImagePill'),
@@ -2695,13 +2738,20 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
             fd.append('image', app.singleImageFile, app.singleImageName);
             fd.append('conf', ui.singleConfSlider.value);
             fd.append('iou', ui.singleIouSlider.value);
+            fd.append('identify', ui.singleIdentifyChk?.checked ? 'true' : 'false');
+            fd.append('enhance_low_light', ui.singleLowLightChk?.checked ? 'true' : 'false');
+            fd.append('sahi', ui.singleSahiChk?.checked ? 'true' : 'false');
             const t0 = performance.now();
             const resp = await fetch(url, { method: 'POST', body: fd });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const json = await resp.json();
             app.singleInferenceMs = json.inference_ms ?? (performance.now() - t0);
             app.singleRawCandidates = (json.detections || []).map((d) => ({
-              x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, confidence: d.confidence, label: d.label || 'person'
+              x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, confidence: d.confidence, label: d.label || 'person',
+              identity: d.identity || 'Unknown',
+              identity_score: d.identity_score ?? 0,
+              identity_source: d.identity_source || 'unknown',
+              face_bbox: d.face_bbox || null
             }));
             app.singleDetections = app.singleRawCandidates;
             renderSingleOutputs();
@@ -2739,15 +2789,24 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
 
         app.singleDetections.forEach((d, i) => {
           const active = i === app.singleHoverIdx;
-          const color = active ? '#C59B27' : '#0D7A5F';
-          ctx.fillStyle = active ? 'rgba(197, 155, 39, 0.22)' : 'rgba(13, 122, 95, 0.14)';
+          const hasId = d.identity && d.identity !== 'Unknown';
+          const color = active ? '#C59B27' : (hasId ? '#0F2744' : '#0D7A5F');
+          ctx.fillStyle = active ? 'rgba(197, 155, 39, 0.22)' : (hasId ? 'rgba(15, 39, 68, 0.14)' : 'rgba(13, 122, 95, 0.14)');
           ctx.fillRect(d.x1, d.y1, d.x2 - d.x1, d.y2 - d.y1);
           ctx.strokeStyle = color;
           ctx.lineWidth = active ? lw * 1.9 : lw;
           ctx.strokeRect(d.x1, d.y1, d.x2 - d.x1, d.y2 - d.y1);
 
+          if (Array.isArray(d.face_bbox) && d.face_bbox.length === 4) {
+            const [fx1, fy1, fx2, fy2] = d.face_bbox;
+            ctx.strokeStyle = '#C59B27';
+            ctx.lineWidth = Math.max(1.5, lw * 0.8);
+            ctx.strokeRect(fx1, fy1, fx2 - fx1, fy2 - fy1);
+          }
+
           if (ui.singleShowLabels.checked) {
-            const text = `#${i + 1} person ${(d.confidence * 100).toFixed(1)}%`;
+            const title = hasId ? `${d.identity} (${d.identity_source})` : 'person';
+            const text = `#${i + 1} ${title} ${(d.confidence * 100).toFixed(1)}%`;
             ctx.font = `600 ${fs}px "IBM Plex Sans Arabic", sans-serif`;
             const tw = ctx.measureText(text).width;
             const th = fs + 8;
@@ -2778,15 +2837,21 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
           ui.singleTbody.innerHTML = '<tr><td colspan="5" class="py-7 text-center text-[#64748B]">لا توجد كشوفات عند العتبة الحالية.</td></tr>';
           return;
         }
-        ui.singleTbody.innerHTML = dets.map((d, i) => `
+        ui.singleTbody.innerHTML = dets.map((d, i) => {
+          const hasId = d.identity && d.identity !== 'Unknown';
+          const badge = hasId
+            ? `<span class="text-[#0F2744] font-bold">${d.identity}</span> <span class="text-[10px] text-[#64748B]">(${d.identity_source} ${(d.identity_score * 100).toFixed(0)}%)</span>`
+            : `<span class="text-[#0D7A5F]">person</span>`;
+          return `
           <tr data-sidx="${i}" class="hover:bg-[#FEF9E7] cursor-pointer">
             <td class="py-2 px-4 font-mono font-bold text-[#0F2744]">#${i + 1}</td>
-            <td class="py-2 px-4 font-mono text-[#0D7A5F] font-semibold">person</td>
+            <td class="py-2 px-4 font-semibold">${badge}</td>
             <td class="py-2 px-4 font-mono font-bold">${(d.confidence * 100).toFixed(1)}%</td>
             <td class="py-2 px-4 font-mono text-[#64748B]" dir="ltr">[${Math.round(d.x1)}, ${Math.round(d.y1)}, ${Math.round(d.x2)}, ${Math.round(d.y2)}]</td>
             <td class="py-2 px-4 font-mono text-[#64748B]" dir="ltr">${Math.round(d.x2 - d.x1)} × ${Math.round(d.y2 - d.y1)}</td>
           </tr>
-        `).join('');
+        `;
+        }).join('');
 
         ui.singleTbody.querySelectorAll('tr[data-sidx]').forEach((row) => {
           const i = parseInt(row.dataset.sidx, 10);
@@ -2822,6 +2887,74 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         if (app.singleRawCandidates.length) filterSingleResults();
       });
       ui.singleShowLabels.addEventListener('change', drawSingleCanvas);
+
+      // إدارة الهويات المسجلة عبر FastAPI
+      function getApiBaseUrl() {
+        try {
+          return new URL(ui.singleApiUrl.value.trim()).origin;
+        } catch (_) {
+          return 'http://localhost:8000';
+        }
+      }
+
+      async function refreshIdentities() {
+        if (!ui.identityListBox) return;
+        try {
+          const resp = await fetch(`${getApiBaseUrl()}/identities`);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const data = await resp.json();
+          const list = data.identities || [];
+          if (!list.length) {
+            ui.identityListBox.innerHTML = '<span>لا توجد هويات مسجلة بعد.</span>';
+            return;
+          }
+          ui.identityListBox.innerHTML = list.map((p) => `
+            <div class="flex items-center justify-between gap-2 bg-white px-2 py-1 rounded border border-[#E2E8F0]">
+              <span class="font-semibold text-[#0F2744] truncate">${p.name} <span class="text-[10px] text-[#64748B]">(${p.has_face ? 'وجه' : ''}${p.has_face && p.has_reid ? '+' : ''}${p.has_reid ? 'مظهر' : ''})</span></span>
+              <button type="button" data-del-id="${p.name}" class="text-[10px] text-[#B91C1C] hover:underline cursor-pointer">حذف</button>
+            </div>
+          `).join('');
+          ui.identityListBox.querySelectorAll('[data-del-id]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              await fetch(`${getApiBaseUrl()}/identities/${encodeURIComponent(btn.dataset.delId)}`, { method: 'DELETE' });
+              refreshIdentities();
+            });
+          });
+        } catch (err) {
+          ui.identityListBox.innerHTML = `<span class="text-[#B91C1C]">تعذر الاتصال بالخادم (${err.message})</span>`;
+        }
+      }
+
+      if (ui.refreshIdentitiesBtn) {
+        ui.refreshIdentitiesBtn.addEventListener('click', refreshIdentities);
+      }
+      if (ui.enrollPickBtn && ui.enrollFileInput) {
+        ui.enrollPickBtn.addEventListener('click', () => {
+          if (!ui.enrollNameInput.value.trim()) {
+            setToast(ui.singleStatusToast, 'أدخل اسم الشخص قبل اختيار صورته.', 'error');
+            return;
+          }
+          ui.enrollFileInput.click();
+        });
+        ui.enrollFileInput.addEventListener('change', async (e) => {
+          const file = e.target.files[0];
+          const name = ui.enrollNameInput.value.trim();
+          e.target.value = '';
+          if (!file || !name) return;
+          const fd = new FormData();
+          fd.append('name', name);
+          fd.append('image', file, file.name);
+          try {
+            const resp = await fetch(`${getApiBaseUrl()}/identities/enroll`, { method: 'POST', body: fd });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            ui.enrollNameInput.value = '';
+            setToast(ui.singleStatusToast, `تم تسجيل هوية <strong>${name}</strong> بنجاح.`, 'success');
+            refreshIdentities();
+          } catch (err) {
+            setToast(ui.singleStatusToast, `فشل تسجيل الهوية: <strong>${err.message}</strong>`, 'error');
+          }
+        });
+      }
 
       ui.singleExportPngBtn.addEventListener('click', () => {
         const a = document.createElement('a');

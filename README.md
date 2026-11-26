@@ -15,46 +15,38 @@
 
 - **سرعة الاستدلال (GPU T4):** ~4.1 مللي ثانية للصورة (مناسب تماماً للمعالجة اللحظية Real-Time).
 - **بنية البيانات النظيفة:** تم فصل **26,071 صورة** بناءً على معرّف المشهد الأصلي (**3,302 مشهد فريد**) بنسبة تسرب **0.00%** بين التدريب والتحقق والاختبار (انظر [`docs/CLEAN_BENCHMARK_REPORT.md`](docs/CLEAN_BENCHMARK_REPORT.md)).
-- **الأوزان النهائية الجاهزة:**
-  - PyTorch: [`weights/EXP001_best_final.pt`](weights/EXP001_best_final.pt) (25.36 MB)
-  - ONNX: [`weights/EXP001_best_final.onnx`](weights/EXP001_best_final.onnx) (10.17 MB — opset 12)
+- **النماذج الخفيفة الجاهزة بدون إعادة تدريب (`weights/`):**
+  - **كشف الأشخاص (YOLO11n):** [`weights/EXP001_best_final.pt`](weights/EXP001_best_final.pt) (`25.36 MB`) و[`weights/EXP001_best_final.onnx`](weights/EXP001_best_final.onnx) (`10.17 MB`).
+  - **كشف الوجوه (YuNet):** [`weights/face_detection_yunet_2023mar.onnx`](weights/face_detection_yunet_2023mar.onnx) (`0.22 MB` — مسبق التدريب من OpenCV Zoo).
+  - **التعرّف على هوية الوجه (SFace):** [`weights/face_recognition_sface_2021dec.onnx`](weights/face_recognition_sface_2021dec.onnx) (`36.90 MB` — مسبق التدريب من OpenCV Zoo).
+  - **إعادة التعرّف على مظهر الشخص (OSNet x0.25 MSMT17):** [`weights/osnet_x0_25_msmt17.onnx`](weights/osnet_x0_25_msmt17.onnx) (`0.85 MB` — مسبق التدريب، مفيد عند عدم وضوح الوجه).
 
-### منحنيات التدريب والاختبار
+---
 
-![نتائج تدريب EXP-001](experiments/EXP-001-Clean-Baseline-GPU/results.png)
+## المميزات المضافة (بدون إعادة تدريب)
 
-<details>
-<summary>عرض منحنيات التقييم المستقل (Precision-Recall و Confusion Matrix)</summary>
+تم تطوير الحزمة البرمجية الخفيفة [`cctv_ai/`](cctv_ai/__init__.py) وأداة الأوامر [`scripts/cctv_cli.py`](scripts/cctv_cli.py) لتوفير المزايا التالية مباشرة باستخدام الاستدلال بـ **ONNX Runtime** دون الحاجة لإعادة التدريب:
 
-| منحنى Precision-Recall | مصفوفة الالتباس المطبّعة |
-| :---: | :---: |
-| ![BoxPR Curve](reports/test_eval_plots/BoxPR_curve.png) | ![Confusion Matrix](reports/test_eval_plots/confusion_matrix_normalized.png) |
-
-</details>
+1. **اكتشاف هويات الأشخاص (`cctv_ai/identity.py`):**
+   - تسجيل هويات الأشخاص عبر صور مرجعية (`enroll`) وحفظ بصماتها محلياً داخل `identities/` (مستبعدة من Git للخصوصية).
+   - التعرّف الأساسي عبر **الوجه (YuNet + SFace)** مع دعم **إعادة التعرّف عبر المظهر والملابس (OSNet x0.25)** كخيار ثانوي عند دوران الشخص أو بعده.
+2. **تتبع الأشخاص وقفل الهوية (`cctv_ai/tracker.py`):**
+   - ربط الكشوفات عبر الإطارات باستخدام **IoU + تشابه OSNet Re-ID** لإعطاء كل شخص `track_id` ثابت، مع الاحتفاظ بالهوية المتعرَّف عليها عبر الإطارات اللاحقة.
+3. **مراقبة المناطق المحظورة والازدحام (`cctv_ai/zones.py`):**
+   - تعريف مناطق مضلعة (Watch Zones) لإطلاق تنبيهات دخول (`intrusion`) أو تجاوز السعة (`crowd_exceeded`) مع الطوابع الزمنية.
+4. **تحسين الرؤية الليلية والأشخاص الصغار (`cctv_ai/detector.py`):**
+   - دعم تحسين الإضاءة المنخفضة بـ **CLAHE** وتقطيع المشهد **SAHI** (2×2) وقت الاستدلال دون تغيير أوزان النموذج.
+5. **خادم FastAPI موحد وبث RTSP (`cctv_ai/server.py`):**
+   - يقدم الواجهة الرسومية مباشرة على `http://localhost:8000` مع نقاط النهاية `/predict`, `/search-video`, `/analyze-video`, `/identities`, و`/identities/enroll`.
 
 ---
 
 ## التطوير القادم وخارطة الطريق (Upcoming Development & Roadmap)
 
-> [!IMPORTANT]
-> **التركيز الأساسي للتطوير القادم:**
-> يقتصر الإصدار الحالي على **اكتشاف وجود الأشخاص وتحديد مواقعهم (`person`)** مع مطابقة بصرية أولية في الواجهة المحلية، وسيركّز **التطوير القادم مباشرة على اكتشاف هويات الأشخاص (Person Identification & Re-Identification)** إلى جانب استكمال المزايا المتقدمة وتجارب المتانة المخطط لها.
-
-### 1. اكتشاف هويات الأشخاص (Person Identification & Re-ID) — *الأولوية القادمة*
-- **التعرّف على الوجوه (Face Recognition):** دمج نماذج مثل **InsightFace / ArcFace** لاستخراج بصمات الوجوه ومطابقتها مع قاعدة بيانات الأشخاص المصرح لهم أو المطلوب البحث عنهم.
-- **إعادة التعرّف على الأشخاص عبر الكاميرات (Person Re-Identification):** دمج نماذج تمثيل المظهر العميقة (**OpenCLIP / OSNet**) لتتبع ومطابقة الشخص نفسه عبر زوايا وإضاءات وكاميرات مختلفة حتى عند عدم وضوح الوجه.
-- **خادم FastAPI للإنتاج:** بناء وتفعيل خادم بايثون خلفي (`/predict`, `/search-video`, `/identify`) يربط نموذج الكشف `YOLO11n` بمحرك استخراج الهويات وحفظ السجلات الزمنية.
-
-### 2. باقي المميزات المخطط إضافتها
-- **تتبع الأشخاص عبر الإطارات (Multi-Object Tracking):** دمج خوارزميات **ByteTrack / BoT-SORT** لتخصيص معرّف مسار ثابت (`Track ID`) لكل شخص، وحساب أوقات الدخول والخروج والبقاء.
-- **دعم البث المباشر RTSP والتنبيهات الفورية:** ربط النظام بكاميرات IP/CCTV الحية عبر بروتوكول **RTSP** مع إطلاق تنبيهات فورية عند رصد أشخاص في مناطق محظورة أو مطابقة هوية محددة.
-- **سلسلة تجارب المتانة (`EXP-002` إلى `EXP-007`) الموثقة في [`docs/EXPERIMENT_PLAN.md`](docs/EXPERIMENT_PLAN.md):**
-  - `EXP-002`: مقاومة تشوش الحركة والتشوش الغاوسي (`Motion & Gaussian Blur`).
-  - `EXP-003`: التكيف مع الكاميرات منخفضة الدقة والتدريب متعدد المقاييس (`Multi-Scale Training`).
-  - `EXP-004`: التصوير الليلي والإضاءة الضعيفة وكاميرات الأشعة تحت الحمراء (`Low-Light / IR`).
-  - `EXP-005`: مقاومة تشوهات ضغط الفيديو والشبكات الضعيفة (`JPEG / H.264 Artifacts`).
-  - `EXP-006`: الدمج الشامل لبيئات المراقبة القاسية (`Mixed Adverse CCTV Environment`).
-  - `EXP-007`: تحسين كشف الأشخاص الصغار والبعيدين جداً عبر إضافة رأس كشف **P2** وتقنية **SAHI**.
+- **المرحلة الحالية:** تم تفعيل **اكتشاف هويات الأشخاص** (`YuNet + SFace + OSNet x0.25`)، **التتبع**، **مراقبة المناطق**، و**خادم FastAPI** بنماذج خفيفة جاهزة بدون إعادة تدريب.
+- **التطويرات القادمة (عند الحاجة):**
+  - لوحة مراقبة متعددة الكاميرات (**Multi-Camera RTSP Dashboard**) وتنبيهات Telegram/Webhook.
+  - سلسلة تجارب المتانة (`EXP-002` إلى `EXP-007`) الموثقة في [`docs/EXPERIMENT_PLAN.md`](docs/EXPERIMENT_PLAN.md) في حال الحاجة لتحسين الكشف نفسه على كاميرات ذات ظلام دامس أو تشوش شديد أو أشخاص بعيدين جداً (`P2 Head`).
 
 ---
 
@@ -90,9 +82,13 @@ AI_CCTV_Person_Detection/
 │   └── test_eval_plots/                 # رسوم ومنحنيات الاختبار المستقل
 ├── scripts/                             # سكربتات التحضير، التدقيق، التشويه، والتدريب السحابي
 ├── tests/                               # اختبارات الوحدة ومنع تسرب البيانات
+├── cctv_ai/                             # حزمة الكشف والهويات والتتبع والمناطق وخادم FastAPI
 ├── weights/
 │   ├── EXP001_best_final.pt             # أوزان PyTorch النهائية
-│   └── EXP001_best_final.onnx           # أوزان ONNX الجاهزة للمتصفح والإنتاج
+│   ├── EXP001_best_final.onnx           # أوزان ONNX الجاهزة للمتصفح والإنتاج
+│   ├── face_detection_yunet_2023mar.onnx
+│   ├── face_recognition_sface_2021dec.onnx
+│   └── osnet_x0_25_msmt17.onnx
 ├── requirements.txt
 └── .gitignore
 ```
@@ -121,12 +117,25 @@ pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
-### 3. الاستدلال باستخدام النموذج المدرّب (`EXP001_best_final.pt`)
+### 3. تشغيل النظام المتكامل (الواجهة + الهويات + التتبع عبر FastAPI)
 ```bash
-python scripts/run.py predict --model weights/EXP001_best_final.pt --source path/to/video_or_image.mp4 --conf 0.25
+python scripts/cctv_cli.py serve --port 8000
+# ثم افتح المتصفح على: http://localhost:8000
 ```
 
-### 4. تجربة الواجهة الرسومية في المتصفح
+أو عبر سطر الأوامر مباشرة (دون واجهة):
+```bash
+# تسجيل هوية شخص
+python scripts/cctv_cli.py enroll --name "Ahmed" --image path/to/ahmed.jpg
+
+# كشف الأشخاص والتعرف على الهويات في صورة (مع دعم --low-light و --sahi)
+python scripts/cctv_cli.py predict-image --image path/to/frame.jpg --low-light --out out.jpg
+
+# تحليل فيديو أو بث مباشر RTSP مع التتبع والهويات ومراقبة المناطق
+python scripts/cctv_cli.py analyze-stream --source rtsp://user:pass@ip:554/stream --save-video tracked.mp4
+```
+
+### 4. تجربة الواجهة في المتصفح بدون خادم (ONNX المحلي)
 افتح الملف [`ai_cctv_target_search_yolo11n.html`](ai_cctv_target_search_yolo11n.html) في المتصفح، ثم اختر ملف النموذج [`weights/EXP001_best_final.onnx`](weights/EXP001_best_final.onnx) وابدأ باختبار الصور أو البحث داخل الفيديوهات مباشرة.
 
 ### 5. إعادة بناء البيانات والتدريب على Google Colab
