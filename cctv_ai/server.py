@@ -59,6 +59,15 @@ def serve_detector_lab():
     return FileResponse(html)
 
 
+@app.get("/weights/{filename}", include_in_schema=False)
+def serve_onnx_weight(filename: str):
+    weights_dir = (ROOT_DIR / "weights").resolve()
+    target = (weights_dir / filename).resolve()
+    if not target.is_relative_to(weights_dir) or target.suffix.lower() != ".onnx" or not target.is_file():
+        raise HTTPException(status_code=404, detail="ONNX weight not found.")
+    return FileResponse(target, media_type="application/octet-stream")
+
+
 @app.get("/health")
 def health():
     az = get_analyzer()

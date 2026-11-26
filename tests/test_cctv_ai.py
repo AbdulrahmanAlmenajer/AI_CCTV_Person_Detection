@@ -110,6 +110,11 @@ class TestCCTVAI(unittest.TestCase):
         self.assertEqual(pred.status_code, 200)
         self.assertIn("detections", pred.json())
 
+        w_ok = client.get("/weights/EXP001_best_final.onnx")
+        self.assertEqual(w_ok.status_code, 200)
+        self.assertEqual(client.get("/weights/EXP001_best_final.pt").status_code, 404)
+        self.assertEqual(client.get("/weights/..%2FREADME.md").status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

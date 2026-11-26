@@ -1228,22 +1228,17 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
       // ===================================================================
       // محرك تحميل واستدلال YOLO11n ONNX
       // ===================================================================
-      async function loadOnnxModel(file) {
-        if (!file.name.toLowerCase().endsWith('.onnx')) {
-          setToast(ui.videoStatusToast, 'يرجى اختيار ملف بامتداد <strong class="font-mono">.onnx</strong> مثل EXP001_best_final.onnx.', 'error');
-          return;
-        }
+      async function loadOnnxFromBuffer(buf, fileName, byteLength) {
         if (typeof ort === 'undefined') {
           setToast(ui.videoStatusToast, 'تعذر تحميل مكتبة <span class="font-mono">onnxruntime-web</span>. تأكد من الاتصال بالإنترنت.', 'error');
           return;
         }
 
-        const sizeMB = (file.size / 1048576).toFixed(2);
+        const sizeMB = (byteLength / 1048576).toFixed(2);
         setGlobalBadge('جارٍ تحميل YOLO11n ONNX...', 'loading');
-        setToast(ui.videoStatusToast, `جارٍ تهيئة النموذج <strong class="font-mono">${file.name}</strong> (${sizeMB} MB)...`, 'info');
+        setToast(ui.videoStatusToast, `جارٍ تهيئة النموذج <strong class="font-mono">${fileName}</strong> (${sizeMB} MB)...`, 'info');
 
         try {
-          const buf = new Uint8Array(await file.arrayBuffer());
           let sess = null;
           let providerName = 'WASM';
           try {
@@ -1257,13 +1252,13 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
           app.session = sess;
           app.inputName = sess.inputNames[0];
           app.outputName = sess.outputNames[0];
-          app.modelFileName = file.name;
+          app.modelFileName = fileName;
 
-          ui.onnxFilePill.textContent = `${file.name} (${sizeMB} MB • ${providerName})`;
+          ui.onnxFilePill.textContent = `${fileName} (${sizeMB} MB • ${providerName})`;
           ui.onnxFilePill.classList.remove('hidden');
-          ui.singleOnnxStatus.innerHTML = `<span class="text-[#0D7A5F] font-semibold">جاهز:</span> <span class="font-mono">${file.name}</span> (${sizeMB} MB)`;
+          ui.singleOnnxStatus.innerHTML = `<span class="text-[#0D7A5F] font-semibold">جاهز:</span> <span class="font-mono">${fileName}</span> (${sizeMB} MB)`;
 
-          setGlobalBadge(`ONNX جاهز: ${file.name}`, 'ready');
+          setGlobalBadge(`ONNX جاهز: ${fileName}`, 'ready');
           setToast(ui.videoStatusToast, `تم تحميل نموذج <strong>YOLO11n</strong> بنجاح (${providerName}). البحث الآن يعمل بالكشف الكامل للأشخاص + مطابقة المظهر.`, 'success');
           updateSingleRunState();
 
@@ -1275,11 +1270,33 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
           console.error('ONNX Load Error:', err);
           app.session = null;
           setGlobalBadge('فشل تحميل ONNX', 'error');
-          setToast(ui.videoStatusToast, `تعذر تحميل ملف ONNX: <strong>${err.message || err}</strong>. شغّل الصفحة عبر <span class="font-mono">python -m http.server 8000</span>.`, 'error');
+          setToast(ui.videoStatusToast, `تعذر تحميل ملف ONNX: <strong>${err.message || err}</strong>. شغّل الصفحة عبر <span class="font-mono">python scripts/cctv_cli.py serve</span>.`, 'error');
+        }
+      }
+
+      async function loadOnnxModel(file) {
+        if (!file.name.toLowerCase().endsWith('.onnx')) {
+          setToast(ui.videoStatusToast, 'يرجى اختيار ملف بامتداد <strong class="font-mono">.onnx</strong> مثل EXP001_best_final.onnx.', 'error');
+          return;
+        }
+        const buf = new Uint8Array(await file.arrayBuffer());
+        await loadOnnxFromBuffer(buf, file.name, file.size);
+      }
+
+      async function autoLoadDefaultOnnx() {
+        if (!window.location.protocol.startsWith('http') || app.session) return;
+        try {
+          const resp = await fetch('weights/EXP001_best_final.onnx');
+          if (!resp.ok) return;
+          const ab = await resp.arrayBuffer();
+          await loadOnnxFromBuffer(new Uint8Array(ab), 'EXP001_best_final.onnx', ab.byteLength);
+        } catch (_) {
+          // تبقى الواجهة في الوضع الاحتياطي حتى يرفع المستخدم الملف يدوياً
         }
       }
 
       bindDropzone(ui.onnxDropzone, ui.onnxFileInput, loadOnnxModel);
+      autoLoadDefaultOnnx();
 
       // معالجة Letterbox القياسية 640x640 (رمادي #727272 + RGB CHW 0-1)
       const _yoloPrepCanvas = document.createElement('canvas');
