@@ -101,7 +101,7 @@ AI_CCTV_Person_Detection/
 يتطلب المشروع **Python 3.11+** (مختبر على Python 3.14 و3.13 في Colab):
 
 ```bash
-git clone <YOUR_GITHUB_REPO_URL>
+git clone https://github.com/AbdulrahmanAlmenajer/AI_CCTV_Person_Detection.git
 cd AI_CCTV_Person_Detection
 python -m venv .venv
 # Windows PowerShell:
