@@ -1,0 +1,12 @@
+model: yolo26n.pt
+imgsz: 640
+epochs: 80
+batch: -1
+patience: 15
+workers: 4
+device: null
+amp: true
+seed: 42
+project: runs
+name: person
+exist_ok: true

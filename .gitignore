@@ -1,0 +1,51 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.test_tmp/
+*.egg-info/
+dist/
+build/
+
+# Large Datasets & Archives (must not be pushed to GitHub)
+datasets/*.zip
+datasets/drive_staging/
+datasets/extracted/
+datasets/processed/
+datasets/raw/
+datasets/coco/
+*.zip
+*.tar.gz
+
+# Training Runs & Duplicate Intermediate Checkpoints
+# (Final weights in weights/EXP001_best_final.pt and .onnx are intentionally tracked)
+runs/
+experiments/*/weights/
+*.cache
+yolo11n.pt
+yolo26n.pt
+yolov8*.pt
+
+# Secrets & Environment Files
+.env
+.env.*
+*.pem
+*.key
+roboflow_api_key*
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.tmp
+*.log

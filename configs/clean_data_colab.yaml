@@ -1,0 +1,17 @@
+# Clean Zero-Leakage Dataset Configuration for Google Colab / Linux GPU
+# Compatible with extracted CCTV archive structure
+path: /content/AI_CCTV_Person_Detection/datasets/extracted
+train: ../clean_splits/manifests/train.txt
+val: ../clean_splits/manifests/val.txt
+test: ../clean_splits/manifests/test.txt
+
+nc: 1
+names:
+  0: person
+
+# Metadata
+metadata:
+  leakage_rate: 0.00%
+  provenance: "CCTV persons.v1i.yolov11.zip"
+  target_hardware: "NVIDIA T4 / V100 / A10G / RTX 3060+"
+  estimated_training_time: "1.5 - 2.0 hours for 50 epochs"

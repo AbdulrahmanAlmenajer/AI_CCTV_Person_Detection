@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI CCTV Person Detection — مختبر اختبار نموذج YOLO11n</title>
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-2: #1a2336;
+      --border: #263248;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #0ea5e9;
+      --success: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      background: radial-gradient(circle at top left, #13203b 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.55;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(12px);
+      background: rgba(11, 17, 32, 0.85);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, var(--accent), #2563eb);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(14, 165, 233, 0.35);
+    }
+    .brand h1 { font-size: 1.08rem; font-weight: 700; }
+    .brand p { font-size: 0.78rem; color: var(--muted); }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ready { color: #6ee7b7; border-color: rgba(16,185,129,0.45); background: rgba(16,185,129,0.12); }
+    .badge.loading { color: #fcd34d; border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.12); }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--muted);
+    }
+    .badge.ready .dot { background: var(--success); box-shadow: 0 0 8px var(--success); }
+    .badge.loading .dot { background: var(--warn); }
+
+    /* Buttons */
+    button, .btn {
+      font-family: inherit;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: all 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+    button:hover { border-color: var(--accent); background: #22304a; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-2), #2563eb);
+      border-color: transparent;
+      color: #fff;
+    }
+    .btn-primary:hover { filter: brightness(1.1); border-color: transparent; }
+    .btn-success {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+    .btn-success:hover { background: rgba(16, 185, 129, 0.28); }
+
+    /* Layout */
+    main {
+      max-width: 1460px;
+      margin: 22px auto;
+      padding: 0 20px 36px;
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 1024px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.22);
+    }
+    .card-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #e2e8f0;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Tabs */
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .mode-tab {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 6px;
+      font-size: 0.8rem;
+      border-radius: 8px;
+    }
+    .mode-tab.active {
+      background: var(--panel-2);
+      color: var(--accent);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+
+    /* Dropzone */
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 18px 14px;
+      text-align: center;
+      background: rgba(15, 23, 42, 0.6);
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .dropzone .dz-title { font-weight: 600; font-size: 0.88rem; margin-bottom: 4px; }
+    .dropzone .dz-sub { font-size: 0.76rem; color: var(--muted); }
+    .file-pill {
+      margin-top: 10px;
+      font-size: 0.76rem;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.12);
+      color: #bae6fd;
+      word-break: break-all;
+      display: none;
+    }
+
+    /* Inputs & Sliders */
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    .field-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .field-label strong { color: var(--accent); font-family: monospace; font-size: 0.88rem; }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    input[type="text"], input[type="url"], select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-family: inherit;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 8px;
+      cursor: pointer;
+    }
+    .check-row input { accent-color: var(--accent); width: 15px; height: 15px; }
+
+    /* Workspace */
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 760px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 0.76rem; color: var(--muted); margin-bottom: 4px; }
+    .kpi-val { font-size: 1.45rem; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+    .kpi-val.accent { color: var(--accent); }
+    .kpi-val.green { color: var(--success); }
+
+    /* Canvas Stage */
+    .stage-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .stage-wrap {
+      position: relative;
+      min-height: 430px;
+      background: #070c17;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    canvas#resultCanvas {
+      max-width: 100%;
+      max-height: 640px;
+      display: none;
+      object-fit: contain;
+    }
+    .empty-stage {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+      max-width: 440px;
+    }
+    .empty-stage h3 { color: var(--text); margin-bottom: 8px; font-size: 1.02rem; }
+    .empty-stage p { font-size: 0.84rem; margin-bottom: 16px; }
+
+    /* Table */
+    .table-wrap {
+      overflow-x: auto;
+      max-height: 280px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+    }
+    thead th {
+      position: sticky;
+      top: 0;
+      background: var(--panel-2);
+      color: var(--muted);
+      text-align: right;
+      padding: 10px 12px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+    }
+    tbody td {
+      padding: 9px 12px;
+      border-bottom: 1px solid rgba(38, 50, 72, 0.55);
+      font-variant-numeric: tabular-nums;
+    }
+    tbody tr { transition: background 0.14s ease; cursor: pointer; }
+    tbody tr:hover, tbody tr.active { background: rgba(56, 189, 248, 0.14); }
+    .conf-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 110px;
+    }
+    .conf-track {
+      flex: 1;
+      height: 6px;
+      border-radius: 999px;
+      background: #1e293b;
+      overflow: hidden;
+    }
+    .conf-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--success));
+    }
+
+    /* Status Log */
+    .toast {
+      font-size: 0.8rem;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #bae6fd;
+    }
+    .toast.err {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+    .toast.ok {
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(16, 185, 129, 0.4);
+      color: #6ee7b7;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 18px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 780px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .code-block {
+      position: relative;
+      direction: ltr;
+      text-align: left;
+      background: #060a14;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin: 10px 0 18px;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 0.8rem;
+      color: #e2e8f0;
+      overflow-x: auto;
+      white-space: pre;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 5px 10px;
+      font-size: 0.74rem;
+    }
+    .step-heading {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-icon">AI</div>
+    <div>
+      <h1>AI CCTV Person Detection — مختبر اختبار النموذج</h1>
+      <p>EXP-001-Clean-Baseline-GPU • YOLO11n • دقة 640×640 • فئة: person</p>
+    </div>
+  </div>
+  <div class="header-actions">
+    <span id="modelStatusBadge" class="badge"><span class="dot"></span> لم يتم تحميل النموذج</span>
+    <button id="openGuideBtn" type="button">طريقة تصدير النموذج من Colab</button>
+  </div>
+</header>
+
+<main>
+  <!-- Sidebar Controls -->
+  <aside class="sidebar">
+    <!-- Model Loading -->
+    <section class="card">
+      <div class="card-title">
+        <span>1. محرك الاستدلال والنموذج</span>
+      </div>
+      <div class="mode-tabs">
+        <button class="mode-tab active" data-mode="onnx" type="button">تشغيل محلي (.onnx)</button>
+        <button class="mode-tab" data-mode="api" type="button">خادم بايثون (.pt API)</button>
+      </div>
+
+      <!-- ONNX Mode -->
+      <div id="onnxPanel">
+        <div id="modelDropzone" class="dropzone">
+          <div class="dz-title">اسحب ملف <code>EXP001_best_final.onnx</code> هنا</div>
+          <div class="dz-sub">أو اضغط للاختيار — يعمل بالكامل داخل المتصفح دون رفع خارجي</div>
+          <input id="modelFileInput" type="file" accept=".onnx" hidden />
+          <div id="modelFilePill" class="file-pill"></div>
+        </div>
+      </div>
+
+      <!-- API Mode -->
+      <div id="apiPanel" style="display:none;">
+        <div class="field">
+          <label class="field-label"><span>رابط نقطة الكشف (FastAPI Endpoint)</span></label>
+          <input id="apiUrlInput" type="url" dir="ltr" value="http://localhost:8000/predict" />
+        </div>
+        <div style="font-size:0.76rem; color:var(--muted);">
+          يستقبل طلب <code>POST</code> بصيغة <code>multipart/form-data</code> (الحقول: <code>image</code>, <code>conf</code>, <code>iou</code>) ويعيد JSON بمصفوفة <code>detections</code>.
+        </div>
+      </div>
+    </section>
+
+    <!-- Image Input -->
+    <section class="card">
+      <div class="card-title"><span>2. صورة الاختبار (CCTV)</span></div>
+      <div id="imageDropzone" class="dropzone">
+        <div class="dz-title">اسحب صورة كاميرا المراقبة هنا أو اضغط للرفع</div>
+        <div class="dz-sub">يدعم JPG / PNG / WebP أو اللصق المباشر بـ <b>Ctrl+V</b></div>
+        <input id="imageFileInput" type="file" accept="image/*" hidden />
+        <div id="imageFilePill" class="file-pill"></div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;">
+        <button id="runDetectBtn" class="btn-primary" type="button" disabled>تشغيل الكشف</button>
+        <button id="demoSceneBtn" type="button">مشهد تجريبي</button>
+      </div>
+    </section>
+
+    <!-- Threshold Controls -->
+    <section class="card">
+      <div class="card-title"><span>3. ضبط العتبات والعرض</span></div>
+      <div class="field">
+        <div class="field-label">
+          <span>عتبة الثقة (Confidence)</span>
+          <strong id="confVal">0.25</strong>
+        </div>
+        <input id="confSlider" type="range" min="0.05" max="0.95" step="0.01" value="0.25" />
+      </div>
+      <div class="field">
+        <div class="field-label">
+          <span>تداخل الصناديق (IoU NMS)</span>
+          <strong id="iouVal">0.45</strong>
+        </div>
+        <input id="iouSlider" type="range" min="0.10" max="0.90" step="0.01" value="0.45" />
+      </div>
+      <div class="field">
+        <div class="field-label"><span>حجم الإدخال (Input Size)</span></div>
+        <select id="imgSizeSelect">
+          <option value="640" selected>640 × 640 (الافتراضي في EXP-001)</option>
+          <option value="512">512 × 512</option>
+          <option value="416">416 × 416</option>
+          <option value="320">320 × 320</option>
+        </select>
+      </div>
+      <label class="check-row">
+        <input id="showLabelsChk" type="checkbox" checked />
+        إظهار شارة التسمية ونسبة الثقة
+      </label>
+      <label class="check-row">
+        <input id="showFillChk" type="checkbox" checked />
+        تظليل خفيف داخل صناديق الكشف
+      </label>
+    </section>
+
+    <div id="statusToast" class="toast">
+      جاهز للاختبار: ارفع ملف النموذج <b>.onnx</b> ثم اختر صورة، أو اضغط <b>«مشهد تجريبي»</b> لتجربة الواجهة فوراً.
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <section class="workspace">
+    <!-- KPIs -->
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">عدد الأشخاص المكتشفين</div>
+        <div id="kpiCount" class="kpi-val accent">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">متوسط نسبة الثقة</div>
+        <div id="kpiAvgConf" class="kpi-val green">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">زمن الاستدلال</div>
+        <div id="kpiTime" class="kpi-val">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">أبعاد الصورة</div>
+        <div id="kpiRes" class="kpi-val" style="font-size:1.15rem; padding-top:4px;">—</div>
+      </div>
+    </div>
+
+    <!-- Canvas Viewer -->
+    <div class="card">
+      <div class="stage-toolbar">
+        <div class="card-title" style="margin:0;">معاينة نتائج الكشف</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="exportPngBtn" class="btn-success" type="button" disabled>حفظ الصورة (PNG)</button>
+          <button id="exportJsonBtn" type="button" disabled>تصدير التقرير (JSON)</button>
+        </div>
+      </div>
+      <div class="stage-wrap">
+        <canvas id="resultCanvas"></canvas>
+        <div id="emptyStage" class="empty-stage">
+          <h3>بانتظار صورة كاميرا مراقبة للاختبار</h3>
+          <p>ارفع صورة من القائمة الجانبية أو الصق صورة مباشرة من الحافظة (Ctrl+V)، وسيتم رسم صناديق الكشف وحساب الإحصائيات فورياً.</p>
+          <button id="emptyDemoBtn" class="btn-primary" type="button">تجربة مشهد CCTV افتراضي الآن</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Detections Table -->
+    <div class="card">
+      <div class="card-title">
+        <span>جدول الكشوفات التفصيلي (مرّر المؤشر على الصف لإبراز الشخص على الصورة)</span>
+        <span id="tableMeta" style="font-size:0.78rem; color:var(--muted);">0 كشف</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>الفئة</th>
+              <th>نسبة الثقة</th>
+              <th>الإحداثيات [x1, y1, x2, y2]</th>
+              <th>الأبعاد (W × H)</th>
+            </tr>
+          </thead>
+          <tbody id="detectionsTbody">
+            <tr>
+              <td colspan="5" style="text-align:center; color:var(--muted); padding:22px;">
+                لا توجد كشوفات معروضة حالياً.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Colab Export Guide Modal -->
+<div id="guideModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>دليل تصدير النموذج من Google Colab وتشغيل الاختبار</h3>
+      <button id="closeGuideBtn" type="button">إغلاق ✕</button>
+    </div>
+
+    <div class="step-heading">1. تحويل <code>EXP001_best_final.pt</code> إلى ONNX داخل Colab وحفظه في Drive</div>
+    <p style="font-size:0.83rem; color:var(--muted); margin-top:4px;">
+      أضف هذه الخلية في نهاية دفتر <code>EXP001_Google_Colab_Pipeline.ipynb</code> بعد انتهاء التدريب:
+    </p>
+    <div class="code-block"><button class="copy-btn" data-copy="code1" type="button">نسخ</button><code id="code1">from ultralytics import YOLO
+import shutil, os
+
+DRIVE_ROOT = '/content/drive/MyDrive/AI_CCTV_Person_Detection'
+pt_path = os.path.join(DRIVE_ROOT, 'weights', 'EXP001_best_final.pt')
+if not os.path.exists(pt_path):
+    pt_path = os.path.join(DRIVE_ROOT, 'experiments', 'EXP-001-Clean-Baseline-GPU', 'weights', 'best.pt')
+
+model = YOLO(pt_path)
+onnx_exported = model.export(format='onnx', imgsz=640, opset=12, simplify=True)
+
+dest_onnx = os.path.join(DRIVE_ROOT, 'weights', 'EXP001_best_final.onnx')
+shutil.copy2(onnx_exported, dest_onnx)
+print('ONNX model saved to Drive:', dest_onnx)</code></div>
+
+    <div class="step-heading">2. تشغيل هذه الصفحة محلياً على جهازك (لتفادي قيود المتصفح مع WebAssembly)</div>
+    <div class="code-block"><button class="copy-btn" data-copy="code2" type="button">نسخ</button><code id="code2">python -m http.server 8000
+# ثم افتح في المتصفح:
+# http://localhost:8000/cctv_person_detector.html</code></div>
+
+    <div class="step-heading">3. (اختياري) تشغيل خادم FastAPI لاختبار ملف <code>.pt</code> مباشرة بدون تحويل</div>
+    <div class="code-block"><button class="copy-btn" data-copy="code3" type="button">نسخ</button><code id="code3"># pip install fastapi uvicorn python-multipart ultralytics pillow
+from fastapi import FastAPI, UploadFile, File, Form
+from fastapi.middleware.cors import CORSMiddleware
+from ultralytics import YOLO
+from PIL import Image
+import io, time
+
+app = FastAPI()
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+model = YOLO("EXP001_best_final.pt")
+
+@app.post("/predict")
+async def predict(image: UploadFile = File(...), conf: float = Form(0.25), iou: float = Form(0.45)):
+    img = Image.open(io.BytesIO(await image.read())).convert("RGB")
+    t0 = time.perf_counter()
+    res = model.predict(img, conf=conf, iou=iou, imgsz=640, verbose=False)[0]
+    ms = (time.perf_counter() - t0) * 1000
+    dets = []
+    for b in res.boxes:
+        x1, y1, x2, y2 = b.xyxy[0].tolist()
+        dets.append({"x1": x1, "y1": y1, "x2": x2, "y2": y2, "confidence": float(b.conf[0]), "label": "person"})
+    return {"detections": dets, "inference_ms": round(ms, 2)}
+
+# تشغيل الخادم: uvicorn server:app --host 0.0.0.0 --port 8000</code></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // Application State
+  const state = {
+    mode: 'onnx',           // 'onnx' | 'api'
+    session: null,
+    inputName: null,
+    outputName: null,
+    modelFileName: '',
+    currentImage: null,     // HTMLImageElement or HTMLCanvasElement
+    currentImageFile: null, // Blob/File for API mode
+    currentImageName: 'cctv_frame.png',
+    rawCandidates: [],      // Pre-threshold raw YOLO boxes for instant slider updates
+    detections: [],         // Final filtered detections after Conf + NMS
+    highlightedIdx: -1,
+    inferenceMs: null,
+    isDemo: false
+  };
+
+  // DOM Elements
+  const el = {
+    modelStatusBadge: document.getElementById('modelStatusBadge'),
+    modeTabs: document.querySelectorAll('.mode-tab'),
+    onnxPanel: document.getElementById('onnxPanel'),
+    apiPanel: document.getElementById('apiPanel'),
+    modelDropzone: document.getElementById('modelDropzone'),
+    modelFileInput: document.getElementById('modelFileInput'),
+    modelFilePill: document.getElementById('modelFilePill'),
+    apiUrlInput: document.getElementById('apiUrlInput'),
+    imageDropzone: document.getElementById('imageDropzone'),
+    imageFileInput: document.getElementById('imageFileInput'),
+    imageFilePill: document.getElementById('imageFilePill'),
+    runDetectBtn: document.getElementById('runDetectBtn'),
+    demoSceneBtn: document.getElementById('demoSceneBtn'),
+    emptyDemoBtn: document.getElementById('emptyDemoBtn'),
+    confSlider: document.getElementById('confSlider'),
+    confVal: document.getElementById('confVal'),
+    iouSlider: document.getElementById('iouSlider'),
+    iouVal: document.getElementById('iouVal'),
+    imgSizeSelect: document.getElementById('imgSizeSelect'),
+    showLabelsChk: document.getElementById('showLabelsChk'),
+    showFillChk: document.getElementById('showFillChk'),
+    statusToast: document.getElementById('statusToast'),
+    kpiCount: document.getElementById('kpiCount'),
+    kpiAvgConf: document.getElementById('kpiAvgConf'),
+    kpiTime: document.getElementById('kpiTime'),
+    kpiRes: document.getElementById('kpiRes'),
+    canvas: document.getElementById('resultCanvas'),
+    emptyStage: document.getElementById('emptyStage'),
+    tbody: document.getElementById('detectionsTbody'),
+    tableMeta: document.getElementById('tableMeta'),
+    exportPngBtn: document.getElementById('exportPngBtn'),
+    exportJsonBtn: document.getElementById('exportJsonBtn'),
+    guideModal: document.getElementById('guideModal'),
+    openGuideBtn: document.getElementById('openGuideBtn'),
+    closeGuideBtn: document.getElementById('closeGuideBtn')
+  };
+
+  function setStatus(msg, type = 'info') {
+    el.statusToast.innerHTML = msg;
+    el.statusToast.className = 'toast' + (type === 'err' ? ' err' : type === 'ok' ? ' ok' : '');
+  }
+
+  function setBadge(text, stateClass = '') {
+    el.modelStatusBadge.className = 'badge ' + stateClass;
+    el.modelStatusBadge.innerHTML = `<span class="dot"></span> ${text}`;
+  }
+
+  function updateRunButton() {
+    const hasImg = !!state.currentImage;
+    const ready = state.mode === 'api' ? hasImg : (hasImg && !!state.session);
+    el.runDetectBtn.disabled = !ready;
+  }
+
+  // Mode Switching
+  el.modeTabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      el.modeTabs.forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      state.mode = tab.dataset.mode;
+      el.onnxPanel.style.display = state.mode === 'onnx' ? 'block' : 'none';
+      el.apiPanel.style.display = state.mode === 'api' ? 'block' : 'none';
+      if (state.mode === 'api') {
+        setBadge('وضع خادم FastAPI جاهز', 'ready');
+      } else if (state.session) {
+        setBadge(`ONNX جاهز: ${state.modelFileName}`, 'ready');
+      } else {
+        setBadge('لم يتم تحميل النموذج', '');
+      }
+      updateRunButton();
+    });
+  });
+
+  // Dropzone helper
+  function bindDropzone(zone, input, onFile) {
+    zone.addEventListener('click', () => input.click());
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', e => {
+      e.preventDefault();
+      zone.classList.remove('dragover');
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]);
+    });
+    input.addEventListener('change', () => {
+      if (input.files && input.files[0]) onFile(input.files[0]);
+    });
+  }
+
+  // Load ONNX Model
+  async function loadOnnxModel(file) {
+    if (!file.name.toLowerCase().endsWith('.onnx')) {
+      setStatus('يرجى اختيار ملف بامتداد <b>.onnx</b> (مثلاً EXP001_best_final.onnx).', 'err');
+      return;
+    }
+    try {
+      setBadge('جارٍ تحميل النموذج...', 'loading');
+      setStatus(`جارٍ تهيئة نموذج <b>${file.name}</b> داخل المتصفح...`);
+      const buf = await file.arrayBuffer();
+      if (window.ort && ort.env && ort.env.wasm) {
+        ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+      }
+      const providers = ['webgpu', 'wasm'];
+      let sess = null;
+      try {
+        sess = await ort.InferenceSession.create(buf, { executionProviders: providers });
+      } catch (_) {
+        sess = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
+      }
+      state.session = sess;
+      state.inputName = sess.inputNames[0];
+      state.outputName = sess.outputNames[0];
+      state.modelFileName = file.name;
+      el.modelFilePill.textContent = `${file.name} (${(file.size / 1048576).toFixed(2)} MB)`;
+      el.modelFilePill.style.display = 'block';
+      setBadge(`ONNX جاهز: ${file.name}`, 'ready');
+      setStatus(`تم تحميل النموذج <b>${file.name}</b> بنجاح. يمكنك الآن رفع صورة للاختبار.`, 'ok');
+      updateRunButton();
+      if (state.currentImage && !state.isDemo) {
+        runInference();
+      }
+    } catch (err) {
+      console.error(err);
+      setBadge('فشل تحميل النموذج', '');
+      setStatus(`تعذر تحميل ملف ONNX: <b>${err.message}</b>. تأكد من فتح الصفحة عبر خادم محلي <code>python -m http.server 8000</code>.`, 'err');
+    }
+  }
+
+  // Load Image
+  function loadImageFile(file) {
+    if (!file.type.startsWith('image/')) {
+      setStatus('الملف المختار ليس صورة صالحة.', 'err');
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      state.currentImage = img;
+      state.currentImageFile = file;
+      state.currentImageName = file.name || 'pasted_cctv.png';
+      state.isDemo = false;
+      state.rawCandidates = [];
+      state.detections = [];
+      state.highlightedIdx = -1;
+      el.imageFilePill.textContent = `${state.currentImageName} (${img.naturalWidth}×${img.naturalHeight})`;
+      el.imageFilePill.style.display = 'block';
+      el.kpiRes.textContent = `${img.naturalWidth}×${img.naturalHeight}`;
+      drawScene();
+      updateRunButton();
+      if ((state.mode === 'onnx' && state.session) || state.mode === 'api') {
+        runInference();
+      } else {
+        setStatus('تم تحميل الصورة. ارفع ملف النموذج <b>.onnx</b> لتشغيل الكشف الفعلي.', 'info');
+      }
+    };
+    img.src = url;
+  }
+
+  bindDropzone(el.modelDropzone, el.modelFileInput, loadOnnxModel);
+  bindDropzone(el.imageDropzone, el.imageFileInput, loadImageFile);
+
+  // Paste from clipboard (Ctrl+V)
+  window.addEventListener('paste', e => {
+    const items = e.clipboardData?.items || [];
+    for (const item of items) {
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) loadImageFile(file);
+        break;
+      }
+    }
+  });
+
+  // Letterbox Preprocessing (YOLO standard)
+  function preprocessLetterbox(img, targetSize) {
+    const origW = img.naturalWidth || img.width;
+    const origH = img.naturalHeight || img.height;
+    const scale = Math.min(targetSize / origW, targetSize / origH);
+    const newW = Math.round(origW * scale);
+    const newH = Math.round(origH * scale);
+    const padX = Math.floor((targetSize - newW) / 2);
+    const padY = Math.floor((targetSize - newH) / 2);
+
+    const off = document.createElement('canvas');
+    off.width = targetSize;
+    off.height = targetSize;
+    const ctx = off.getContext('2d');
+    ctx.fillStyle = '#727272'; // YOLO standard gray 114
+    ctx.fillRect(0, 0, targetSize, targetSize);
+    ctx.drawImage(img, 0, 0, origW, origH, padX, padY, newW, newH);
+
+    const imgData = ctx.getImageData(0, 0, targetSize, targetSize).data;
+    const area = targetSize * targetSize;
+    const floatData = new Float32Array(3 * area);
+    for (let i = 0; i < area; i++) {
+      const p = i * 4;
+      floatData[i] = imgData[p] / 255.0;
+      floatData[i + area] = imgData[p + 1] / 255.0;
+      floatData[i + 2 * area] = imgData[p + 2] / 255.0;
+    }
+    return {
+      tensor: new ort.Tensor('float32', floatData, [1, 3, targetSize, targetSize]),
+      meta: { origW, origH, scale, padX, padY }
+    };
+  }
+
+  // Parse YOLO11 ONNX Output ([1, 4+nc, N] or [1, N, 4+nc])
+  function parseYoloOutput(outputTensor, meta, minFloor = 0.05) {
+    const data = outputTensor.data;
+    const dims = outputTensor.dims;
+    let numBoxes, channels, transposed;
+
+    if (dims.length === 3) {
+      if (dims[1] < dims[2]) {
+        // [1, C, N] e.g., [1, 5, 8400]
+        channels = dims[1];
+        numBoxes = dims[2];
+        transposed = false;
+      } else {
+        // [1, N, C] e.g., [1, 8400, 5] or [1, 300, 6]
+        numBoxes = dims[1];
+        channels = dims[2];
+        transposed = true;
+      }
+    } else {
+      throw new Error(`شكل مخرجات النموذج غير مدعوم: [${dims.join(', ')}]`);
+    }
+
+    const candidates = [];
+    const { origW, origH, scale, padX, padY } = meta;
+
+    // Handle end-to-end NMS exported models [1, N, 6] (x1, y1, x2, y2, score, cls)
+    if (transposed && channels === 6) {
+      for (let i = 0; i < numBoxes; i++) {
+        const base = i * 6;
+        const score = data[base + 4];
+        if (score < minFloor) continue;
+        const x1 = Math.max(0, Math.min(origW, (data[base] - padX) / scale));
+        const y1 = Math.max(0, Math.min(origH, (data[base + 1] - padY) / scale));
+        const x2 = Math.max(0, Math.min(origW, (data[base + 2] - padX) / scale));
+        const y2 = Math.max(0, Math.min(origH, (data[base + 3] - padY) / scale));
+        if (x2 > x1 && y2 > y1) {
+          candidates.push({ x1, y1, x2, y2, confidence: score, label: 'person' });
+        }
+      }
+      return candidates;
+    }
+
+    // Standard YOLO11 raw head [1, 4 + nc, N]
+    for (let i = 0; i < numBoxes; i++) {
+      let bestScore = 0;
+      let bestCls = 0;
+      for (let c = 4; c < channels; c++) {
+        const s = transposed ? data[i * channels + c] : data[c * numBoxes + i];
+        if (s > bestScore) {
+          bestScore = s;
+          bestCls = c - 4;
+        }
+      }
+      if (bestScore < minFloor) continue;
+      // For multi-class COCO fallback, only keep class 0 (person)
+      if (channels > 5 && bestCls !== 0) continue;
+
+      const cx = transposed ? data[i * channels + 0] : data[0 * numBoxes + i];
+      const cy = transposed ? data[i * channels + 1] : data[1 * numBoxes + i];
+      const w  = transposed ? data[i * channels + 2] : data[2 * numBoxes + i];
+      const h  = transposed ? data[i * channels + 3] : data[3 * numBoxes + i];
+
+      const x1 = Math.max(0, Math.min(origW, (cx - w / 2 - padX) / scale));
+      const y1 = Math.max(0, Math.min(origH, (cy - h / 2 - padY) / scale));
+      const x2 = Math.max(0, Math.min(origW, (cx + w / 2 - padX) / scale));
+      const y2 = Math.max(0, Math.min(origH, (cy + h / 2 - padY) / scale));
+
+      if (x2 > x1 && y2 > y1) {
+        candidates.push({ x1, y1, x2, y2, confidence: bestScore, label: 'person' });
+      }
+    }
+    return candidates;
+  }
+
+  function calcIoU(a, b) {
+    const ix1 = Math.max(a.x1, b.x1);
+    const iy1 = Math.max(a.y1, b.y1);
+    const ix2 = Math.min(a.x2, b.x2);
+    const iy2 = Math.min(a.y2, b.y2);
+    const inter = Math.max(0, ix2 - ix1) * Math.max(0, iy2 - iy1);
+    if (inter <= 0) return 0;
+    const areaA = (a.x2 - a.x1) * (a.y2 - a.y1);
+    const areaB = (b.x2 - b.x1) * (b.y2 - b.y1);
+    return inter / (areaA + areaB - inter + 1e-6);
+  }
+
+  function applyFilterAndNMS() {
+    const confThresh = parseFloat(el.confSlider.value);
+    const iouThresh = parseFloat(el.iouSlider.value);
+    const filtered = state.rawCandidates
+      .filter(d => d.confidence >= confThresh)
+      .sort((a, b) => b.confidence - a.confidence);
+
+    const kept = [];
+    for (const box of filtered) {
+      let overlap = false;
+      for (const k of kept) {
+        if (calcIoU(box, k) > iouThresh) {
+          overlap = true;
+          break;
+        }
+      }
+      if (!overlap) kept.push(box);
+    }
+    state.detections = kept;
+    state.highlightedIdx = -1;
+    renderResults();
+  }
+
+  // Run Inference
+  async function runInference() {
+    if (!state.currentImage) return;
+    if (state.isDemo) {
+      applyFilterAndNMS();
+      return;
+    }
+
+    el.runDetectBtn.disabled = true;
+    try {
+      if (state.mode === 'onnx') {
+        if (!state.session) {
+          setStatus('يرجى تحميل ملف النموذج <b>.onnx</b> أولاً.', 'err');
+          return;
+        }
+        setStatus('جارٍ تنفيذ الاستدلال عبر YOLO11n ONNX...');
+        const size = parseInt(el.imgSizeSelect.value, 10);
+        const { tensor, meta } = preprocessLetterbox(state.currentImage, size);
+        const t0 = performance.now();
+        const outputs = await state.session.run({ [state.inputName]: tensor });
+        const dt = performance.now() - t0;
+        state.inferenceMs = dt;
+        const outTensor = outputs[state.outputName];
+        state.rawCandidates = parseYoloOutput(outTensor, meta, 0.05);
+        applyFilterAndNMS();
+        setStatus(`اكتمل الكشف بنجاح في <b>${dt.toFixed(1)} ms</b> — تم رصد <b>${state.detections.length}</b> شخص.`, 'ok');
+      } else {
+        // FastAPI .pt Mode
+        const url = el.apiUrlInput.value.trim();
+        if (!url) throw new Error('يرجى إدخال رابط خادم API');
+        setStatus(`جارٍ إرسال الصورة إلى <code>${url}</code>...`);
+        const fd = new FormData();
+        fd.append('image', state.currentImageFile, state.currentImageName);
+        fd.append('conf', el.confSlider.value);
+        fd.append('iou', el.iouSlider.value);
+        const t0 = performance.now();
+        const resp = await fetch(url, { method: 'POST', body: fd });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const json = await resp.json();
+        state.inferenceMs = json.inference_ms ?? (performance.now() - t0);
+        state.rawCandidates = (json.detections || []).map(d => ({
+          x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2,
+          confidence: d.confidence,
+          label: d.label || 'person'
+        }));
+        state.detections = state.rawCandidates;
+        renderResults();
+        setStatus(`تم الكشف عبر خادم بايثون في <b>${Number(state.inferenceMs).toFixed(1)} ms</b>.`, 'ok');
+      }
+    } catch (err) {
+      console.error(err);
+      setStatus(`حدث خطأ أثناء الكشف: <b>${err.message}</b>`, 'err');
+    } finally {
+      updateRunButton();
+    }
+  }
+
+  // Draw Canvas
+  function drawScene() {
+    if (!state.currentImage) return;
+    const img = state.currentImage;
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+
+    el.emptyStage.style.display = 'none';
+    el.canvas.style.display = 'block';
+    el.canvas.width = w;
+    el.canvas.height = h;
+
+    const ctx = el.canvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const showLabels = el.showLabelsChk.checked;
+    const showFill = el.showFillChk.checked;
+    const lw = Math.max(2, Math.round(Math.min(w, h) / 260));
+    const fontSize = Math.max(13, Math.round(Math.min(w, h) / 42));
+
+    state.detections.forEach((d, idx) => {
+      const isActive = idx === state.highlightedIdx;
+      const bw = d.x2 - d.x1;
+      const bh = d.y2 - d.y1;
+      const color = isActive ? '#f59e0b' : '#10b981';
+
+      if (showFill) {
+        ctx.fillStyle = isActive ? 'rgba(245, 158, 11, 0.24)' : 'rgba(16, 185, 129, 0.14)';
+        ctx.fillRect(d.x1, d.y1, bw, bh);
+      }
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = isActive ? lw * 1.8 : lw;
+      ctx.strokeRect(d.x1, d.y1, bw, bh);
+
+      if (showLabels) {
+        const labelText = `#${idx + 1} person ${(d.confidence * 100).toFixed(1)}%`;
+        ctx.font = `700 ${fontSize}px Segoe UI, sans-serif`;
+        const tw = ctx.measureText(labelText).width;
+        const padX = 7, padY = 4;
+        const tagH = fontSize + padY * 2;
+        const tagY = d.y1 - tagH >= 0 ? d.y1 - tagH : d.y1;
+
+        ctx.fillStyle = color;
+        ctx.fillRect(d.x1, tagY, tw + padX * 2, tagH);
+        ctx.fillStyle = '#04121d';
+        ctx.textBaseline = 'top';
+        ctx.fillText(labelText, d.x1 + padX, tagY + padY);
+      }
+    });
+  }
+
+  function renderResults() {
+    drawScene();
+    const dets = state.detections;
+    el.kpiCount.textContent = dets.length;
+    el.kpiAvgConf.textContent = dets.length
+      ? `${((dets.reduce((s, d) => s + d.confidence, 0) / dets.length) * 100).toFixed(1)}%`
+      : '—';
+    el.kpiTime.textContent = state.inferenceMs != null ? `${Number(state.inferenceMs).toFixed(1)} ms` : '—';
+    el.tableMeta.textContent = `${dets.length} كشف`;
+
+    el.exportPngBtn.disabled = !state.currentImage;
+    el.exportJsonBtn.disabled = !state.currentImage;
+
+    if (!dets.length) {
+      el.tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:20px;">لم يتم رصد أي شخص عند عتبة الثقة الحالية (${el.confSlider.value}).</td></tr>`;
+      return;
+    }
+
+    el.tbody.innerHTML = dets.map((d, i) => {
+      const pct = (d.confidence * 100).toFixed(1);
+      const x1 = Math.round(d.x1), y1 = Math.round(d.y1), x2 = Math.round(d.x2), y2 = Math.round(d.y2);
+      return `
+        <tr data-idx="${i}">
+          <td><b>#${i + 1}</b></td>
+          <td><span style="color:#6ee7b7; font-weight:600;">${d.label}</span></td>
+          <td>
+            <div class="conf-bar">
+              <span>${pct}%</span>
+              <div class="conf-track"><div class="conf-fill" style="width:${pct}%"></div></div>
+            </div>
+          </td>
+          <td dir="ltr">[${x1}, ${y1}, ${x2}, ${y2}]</td>
+          <td dir="ltr">${x2 - x1} × ${y2 - y1} px</td>
+        </tr>
+      `;
+    }).join('');
+
+    el.tbody.querySelectorAll('tr[data-idx]').forEach(tr => {
+      tr.addEventListener('mouseenter', () => {
+        state.highlightedIdx = parseInt(tr.dataset.idx, 10);
+        tr.classList.add('active');
+        drawScene();
+      });
+      tr.addEventListener('mouseleave', () => {
+        state.highlightedIdx = -1;
+        tr.classList.remove('active');
+        drawScene();
+      });
+    });
+  }
+
+  // Synthesize Demo CCTV Frame
+  function loadDemoScene() {
+    const c = document.createElement('canvas');
+    c.width = 960;
+    c.height = 540;
+    const ctx = c.getContext('2d');
+
+    // Simulated night/indoor CCTV corridor
+    const bg = ctx.createLinearGradient(0, 0, 0, 540);
+    bg.addColorStop(0, '#182234');
+    bg.addColorStop(0.55, '#1f2937');
+    bg.addColorStop(1, '#111827');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 960, 540);
+
+    // Perspective corridor lines
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 480); ctx.lineTo(360, 230); ctx.lineTo(600, 230); ctx.lineTo(960, 480);
+    ctx.moveTo(0, 60);  ctx.lineTo(360, 170); ctx.lineTo(600, 170); ctx.lineTo(960, 60);
+    ctx.stroke();
+
+    // Draw stylized person silhouettes
+    const demoPeople = [
+      { x1: 195, y1: 210, x2: 295, y2: 470, confidence: 0.94, label: 'person' },
+      { x1: 445, y1: 235, x2: 512, y2: 398, confidence: 0.87, label: 'person' },
+      { x1: 660, y1: 195, x2: 770, y2: 485, confidence: 0.91, label: 'person' },
+      { x1: 355, y1: 245, x2: 398, y2: 355, confidence: 0.56, label: 'person' }
+    ];
+
+    demoPeople.forEach(p => {
+      const cx = (p.x1 + p.x2) / 2;
+      const bw = p.x2 - p.x1;
+      const bh = p.y2 - p.y1;
+      ctx.fillStyle = '#334155';
+      // Head
+      ctx.beginPath();
+      ctx.arc(cx, p.y1 + bh * 0.14, bw * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      // Torso
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(cx - bw * 0.28, p.y1 + bh * 0.26, bw * 0.56, bh * 0.38);
+      // Legs
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(cx - bw * 0.24, p.y1 + bh * 0.64, bw * 0.2, bh * 0.35);
+      ctx.fillRect(cx + bw * 0.04, p.y1 + bh * 0.64, bw * 0.2, bh * 0.35);
+    });
+
+    // CCTV OSD Timestamp
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(16, 14, 305, 32);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 15px Consolas, monospace';
+    ctx.fillText('CAM-01 MAIN CORRIDOR  [DEMO]', 26, 35);
+
+    state.currentImage = c;
+    state.currentImageName = 'demo_cctv_corridor.png';
+    state.isDemo = true;
+    state.inferenceMs = 14.2;
+    state.rawCandidates = demoPeople;
+    el.kpiRes.textContent = '960×540';
+    el.imageFilePill.textContent = 'مشهد CCTV تجريبي (960×540)';
+    el.imageFilePill.style.display = 'block';
+    applyFilterAndNMS();
+    setStatus('تم تحميل <b>مشهد CCTV تجريبي</b>. حرّك شريط الثقة لملاحظة الفلترة الفورية، أو ارفع نموذج <code>.onnx</code> وصورة حقيقية.', 'ok');
+  }
+
+  // Event Listeners
+  el.runDetectBtn.addEventListener('click', runInference);
+  el.demoSceneBtn.addEventListener('click', loadDemoScene);
+  el.emptyDemoBtn.addEventListener('click', loadDemoScene);
+
+  el.confSlider.addEventListener('input', () => {
+    el.confVal.textContent = Number(el.confSlider.value).toFixed(2);
+    if (state.rawCandidates.length) applyFilterAndNMS();
+  });
+  el.iouSlider.addEventListener('input', () => {
+    el.iouVal.textContent = Number(el.iouSlider.value).toFixed(2);
+    if (state.rawCandidates.length) applyFilterAndNMS();
+  });
+  el.showLabelsChk.addEventListener('change', drawScene);
+  el.showFillChk.addEventListener('change', drawScene);
+
+  // Export PNG
+  el.exportPngBtn.addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.download = `detected_${state.currentImageName.replace(/\.[^.]+$/, '')}.png`;
+    a.href = el.canvas.toDataURL('image/png');
+    a.click();
+  });
+
+  // Export JSON
+  el.exportJsonBtn.addEventListener('click', () => {
+    const payload = {
+      project: 'AI_CCTV_Person_Detection',
+      experiment: 'EXP-001-Clean-Baseline-GPU',
+      model: state.isDemo ? 'DEMO_SIMULATED' : (state.mode === 'onnx' ? state.modelFileName : el.apiUrlInput.value),
+      image: state.currentImageName,
+      thresholds: { confidence: parseFloat(el.confSlider.value), iou: parseFloat(el.iouSlider.value) },
+      inference_ms: state.inferenceMs ? Number(state.inferenceMs.toFixed(2)) : null,
+      person_count: state.detections.length,
+      detections: state.detections.map((d, i) => ({
+        id: i + 1,
+        label: d.label,
+        confidence: Number(d.confidence.toFixed(4)),
+        bbox_xyxy: [Math.round(d.x1), Math.round(d.y1), Math.round(d.x2), Math.round(d.y2)]
+      }))
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.download = `detections_${state.currentImageName.replace(/\.[^.]+$/, '')}.json`;
+    a.href = URL.createObjectURL(blob);
+    a.click();
+  });
+
+  // Modal Controls
+  el.openGuideBtn.addEventListener('click', () => el.guideModal.classList.add('open'));
+  el.closeGuideBtn.addEventListener('click', () => el.guideModal.classList.remove('open'));
+  el.guideModal.addEventListener('click', e => {
+    if (e.target === el.guideModal) el.guideModal.classList.remove('open');
+  });
+
+  document.querySelectorAll('.copy-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const codeEl = document.getElementById(btn.dataset.copy);
+      try {
+        await navigator.clipboard.writeText(codeEl.textContent);
+        const orig = btn.textContent;
+        btn.textContent = 'تم النسخ ✓';
+        setTimeout(() => (btn.textContent = orig), 1500);
+      } catch (_) {}
+    });
+  });
+})();
+</script>
+</body>
+</html>

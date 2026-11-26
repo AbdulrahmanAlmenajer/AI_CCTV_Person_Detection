@@ -1,0 +1,8 @@
+{
+  "all_test": 3942,
+  "tiny_persons": 499,
+  "small_persons": 722,
+  "crowded_scenes": 219,
+  "low_density": 1764,
+  "empty_background": 3
+}

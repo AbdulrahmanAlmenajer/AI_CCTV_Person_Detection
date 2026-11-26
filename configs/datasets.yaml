@@ -1,0 +1,6 @@
+source: coco2017_val_sample
+image_source: https://images.cocodataset.org/zips/val2017.zip
+annotation_source: https://images.cocodataset.org/annotations/annotations_trainval2017.zip
+license_note: COCO terms apply; verify source image terms before redistribution or commercial use.
+limit: 1200
+seed: 42

@@ -1,0 +1,18 @@
+# Clean Zero-Leakage Dataset Configuration for Local Windows CPU Training
+path: ../datasets/extracted
+train: ../clean_splits/manifests/train.txt
+val: ../clean_splits/manifests/val.txt
+test: ../clean_splits/manifests/test.txt
+
+nc: 1
+names:
+  0: person
+
+metadata:
+  total_unique_scenes: 3302
+  train_scenes: 2311
+  val_scenes: 495
+  test_scenes: 496
+  leakage_rate: 0.00%
+  provenance: "CCTV persons.v1i.yolov11.zip"
+  target_hardware: "CPU (Intel Core i5-6200U)"

@@ -1,0 +1,2895 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI CCTV Target Search — نظام البحث عن صورة داخل فيديو المراقبة (YOLO11n)</title>
+
+  <!-- الخط العربي المؤسسي الرسمي: IBM Plex Sans Arabic -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"IBM Plex Sans Arabic"', '"Segoe UI"', 'Tahoma', 'Arial', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          colors: {
+            navy: {
+              DEFAULT: '#0F2744',
+              hover: '#1B3B63',
+              soft: '#EBF0F7'
+            },
+            gold: {
+              DEFAULT: '#C59B27',
+              hover: '#A8821D',
+              soft: '#FEF9E7'
+            },
+            emeraldcorp: '#0D7A5F',
+            crimsoncorp: '#B91C1C',
+            surface: '#F4F6F9',
+            hairline: '#DCE3EC',
+            ink: '#1E293B',
+            muted: '#64748B'
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- مكتبة ONNX Runtime Web لتشغيل نموذج YOLO11n محلياً داخل المتصفح -->
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+</head>
+<body class="bg-[#F4F6F9] text-[#1E293B] font-sans min-h-screen flex flex-col antialiased overflow-x-hidden">
+
+  <!-- =====================================================================
+       1. الشريط العلوي المؤسسي الثابت (Sticky Corporate Header)
+  ====================================================================== -->
+  <header class="sticky top-0 z-40 bg-[#0F2744] text-white border-b-[3px] border-[#C59B27] shadow-sm">
+    <div class="max-w-[1520px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- الشعار والعنوان -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="px-2.5 h-11 rounded-[10px] bg-white/10 border border-[#C59B27]/60 flex items-center gap-2 shrink-0">
+          <svg class="w-5 h-5 text-[#E5C158] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7.5 3v5.5c0 4.6-3.1 8.6-7.5 9.8-4.4-1.2-7.5-5.2-7.5-9.8V6L12 3z" />
+            <circle cx="12" cy="11.5" r="2.5" />
+          </svg>
+          <span class="font-mono font-bold text-xs tracking-wider text-white">CCTV AI</span>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base lg:text-lg font-bold text-white truncate">
+            نظام البحث عن صورة داخل فيديو المراقبة (YOLO11n)
+          </h1>
+          <p class="text-[11px] sm:text-xs text-slate-300 truncate mt-0.5">
+            EXP-001 YOLO11n • كشف الأشخاص والبحث عن الأهداف في الفيديو
+          </p>
+        </div>
+      </div>
+
+      <!-- حالة النموذج وزر دليل التصدير والخادم المتقدم -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div id="globalModelBadge"
+          class="inline-flex items-center gap-2 px-3 py-1.5 rounded-[8px] bg-white/10 border border-white/20 text-xs font-medium text-slate-200">
+          <span id="globalModelDot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+          <span id="globalModelText">الوضع البصري الاحتياطي (بانتظار ONNX)</span>
+        </div>
+
+        <button id="openGuideBtn" type="button"
+          class="inline-flex items-center gap-2 px-3.5 py-2 rounded-[8px] bg-white/5 hover:bg-white/15 border border-[#C59B27]/70 text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer">
+          <svg class="w-4 h-4 text-[#E5C158] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span>دليل التصدير وخادم Re-ID المتقدم</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- شريط التبويبات العلوي للتنقل بين وضعي العمل -->
+    <div class="bg-[#0B1E35] border-t border-white/10">
+      <div class="max-w-[1520px] mx-auto px-4 sm:px-6 flex flex-wrap gap-2 py-2" role="tablist" aria-label="أوضاع النظام">
+        <button id="navTabVideo" type="button" role="tab" aria-selected="true"
+          class="px-4 py-2 rounded-[8px] text-xs sm:text-sm font-semibold transition-all inline-flex items-center gap-2 bg-white text-[#0F2744] shadow-sm cursor-pointer">
+          <svg class="w-4 h-4 text-[#C59B27] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          <span>البحث عن صورة داخل فيديو</span>
+        </button>
+
+        <button id="navTabSingle" type="button" role="tab" aria-selected="false"
+          class="px-4 py-2 rounded-[8px] text-xs sm:text-sm font-semibold transition-all inline-flex items-center gap-2 bg-transparent text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span>اختبار صورة مفردة</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       2. مساحة التبويب الأول (الافتراضي): البحث عن صورة داخل فيديو
+  ====================================================================== -->
+  <main id="videoWorkspace" class="flex-1 w-full max-w-[1520px] mx-auto px-4 sm:px-6 py-5">
+    <div class="grid grid-cols-1 lg:grid-cols-[350px_minmax(0,1fr)] gap-5 items-start">
+
+      <!-- الشريط الجانبي للتحكم (350px على سطح المكتب) -->
+      <aside class="flex flex-col gap-4 w-full">
+
+        <!-- البطاقة 1: محرك النموذج -->
+        <section class="bg-white border border-[#DCE3EC] rounded-[12px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
+          <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-[#EBF0F5]">
+            <h2 class="text-sm font-bold text-[#0F2744] flex items-center gap-2">
+              <span class="w-5 h-5 rounded-[6px] bg-[#0F2744] text-white text-[11px] font-bold inline-flex items-center justify-center">1</span>
+              <span>محرك الكشف والنموذج</span>
+            </h2>
+            <span class="text-[11px] font-mono text-[#64748B]">YOLO11n</span>
+          </div>
+
+          <!-- مبدل التشغيل المحلي مقابل FastAPI -->
+          <div class="grid grid-cols-2 gap-1 p-1 rounded-[8px] bg-[#F4F6F9] border border-[#DCE3EC] mb-3">
+            <button id="engineTabOnnx" type="button"
+              class="py-1.5 px-2 rounded-[6px] text-xs font-semibold bg-[#0F2744] text-white shadow-sm transition-all cursor-pointer">
+              تشغيل محلي (.onnx)
+            </button>
+            <button id="engineTabApi" type="button"
+              class="py-1.5 px-2 rounded-[6px] text-xs font-semibold text-[#64748B] hover:text-[#1E293B] transition-all cursor-pointer">
+              خادم بايثون (FastAPI Re-ID)
+            </button>
+          </div>
+
+          <!-- لوحة ONNX المحلي -->
+          <div id="engineOnnxPanel" class="space-y-2.5">
+            <div id="onnxDropzone"
+              class="border-2 border-dashed border-[#CBD5E1] hover:border-[#0F2744] rounded-[10px] p-3.5 text-center bg-[#F8FAFC] hover:bg-[#F1F5F9] transition-colors cursor-pointer">
+              <input id="onnxFileInput" type="file" accept=".onnx" class="hidden" />
+              <div class="w-8 h-8 mx-auto mb-1.5 rounded-[8px] bg-white border border-[#DCE3EC] flex items-center justify-center">
+                <svg class="w-4 h-4 text-[#0F2744]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+              </div>
+              <p class="text-xs font-semibold text-[#1E293B]">
+                ارفع <span class="font-mono text-[#0F2744]">EXP001_best_final.onnx</span>
+              </p>
+              <p class="text-[11px] text-[#64748B] mt-0.5">
+                يدعم WebGPU / WASM محلياً دون رفع ملفاتك للخارج
+              </p>
+              <div id="onnxFilePill"
+                class="hidden mt-2.5 px-2.5 py-1 rounded-[6px] bg-[#ECFDF5] border border-[#A7F3D0] text-[#0D7A5F] text-[11px] font-mono break-all">
+              </div>
+            </div>
+            <p class="text-[11px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-[8px] px-2.5 py-2 leading-relaxed">
+              <strong class="text-[#0F2744]">ملاحظة:</strong> بدون تحميل ملف <span class="font-mono">.onnx</span> سيعمل التطبيق بالبحث البصري الاحتياطي متعدد المقاييس، وعند رفع النموذج يُفعَّل الكشف الدقيق للأشخاص عبر <strong>YOLO11n + Visual Re-ID</strong>.
+            </p>
+          </div>
+
+          <!-- لوحة FastAPI Re-ID -->
+          <div id="engineApiPanel" class="hidden space-y-2.5">
+            <div>
+              <label for="videoApiUrl" class="block text-xs font-semibold text-[#1E293B] mb-1">
+                رابط نقطة البحث في الفيديو (FastAPI)
+              </label>
+              <input id="videoApiUrl" type="url" dir="ltr" value="http://localhost:8000/search-video"
+                class="w-full px-3 py-2 rounded-[8px] bg-white border border-[#CBD5E1] focus:border-[#0F2744] focus:outline-none text-xs font-mono text-[#1E293B]" />
+            </div>
+            <p class="text-[11px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-[8px] px-2.5 py-2 leading-relaxed">
+              يرسل <span class="font-mono text-[#0F2744]">POST multipart/form-data</span> بالحقول:
+              <span class="font-mono">target_image, video, conf, sim_threshold, fps</span>.
+            </p>
+          </div>
+        </section>
+
+        <!-- البطاقة 2: صورة الهدف المرجعية -->
+        <section class="bg-white border border-[#DCE3EC] rounded-[12px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
+          <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-[#EBF0F5]">
+            <h2 class="text-sm font-bold text-[#0F2744] flex items-center gap-2">
+              <span class="w-5 h-5 rounded-[6px] bg-[#0F2744] text-white text-[11px] font-bold inline-flex items-center justify-center">2</span>
+              <span>صورة الهدف (المرجعية)</span>
+            </h2>
+            <span class="text-[10px] font-mono text-[#64748B] bg-[#F4F6F9] px-1.5 py-0.5 rounded border border-[#DCE3EC]">Ctrl+V</span>
+          </div>
+
+          <div id="targetDropzone"
+            class="border-2 border-dashed border-[#CBD5E1] hover:border-[#0F2744] rounded-[10px] p-3 text-center bg-[#F8FAFC] hover:bg-[#F1F5F9] transition-colors cursor-pointer">
+            <input id="targetFileInput" type="file" accept="image/*" class="hidden" />
+            <p class="text-xs font-semibold text-[#1E293B]">اسحب صورة الشخص/الهدف هنا أو اضغط للرفع</p>
+            <p class="text-[11px] text-[#64748B] mt-0.5">يدعم JPG / PNG / WebP أو اللصق المباشر</p>
+          </div>
+
+          <!-- معاينة صورة الهدف والقص التلقائي بـ YOLO11n -->
+          <div id="targetPreviewBox" class="hidden mt-3 p-2.5 rounded-[10px] bg-[#F8FAFC] border border-[#DCE3EC]">
+            <div class="grid grid-cols-2 gap-2.5 items-center">
+              <div class="text-center">
+                <p class="text-[10px] font-semibold text-[#64748B] mb-1">الصورة المرجعية</p>
+                <div class="h-24 rounded-[8px] bg-[#141B24] border border-[#CBD5E1] overflow-hidden flex items-center justify-center">
+                  <canvas id="targetOrigCanvas" class="max-w-full max-h-full w-auto h-auto"></canvas>
+                </div>
+              </div>
+              <div class="text-center">
+                <p id="targetCropLabel" class="text-[10px] font-semibold text-[#0D7A5F] mb-1">منطقة المطابقة</p>
+                <div class="h-24 rounded-[8px] bg-[#141B24] border border-[#C59B27] overflow-hidden flex items-center justify-center">
+                  <canvas id="targetCropCanvas" class="max-w-full max-h-full w-auto h-auto"></canvas>
+                </div>
+              </div>
+            </div>
+            <p id="targetMetaText" class="text-[10px] font-mono text-[#64748B] mt-2 truncate text-center"></p>
+          </div>
+
+          <label class="flex items-start gap-2 mt-3 cursor-pointer select-none">
+            <input id="autoCropTargetChk" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded accent-[#0F2744] cursor-pointer shrink-0" />
+            <span class="text-xs text-[#1E293B] leading-snug">قص الشخص تلقائياً من الصورة المرجعية بـ YOLO11n</span>
+          </label>
+        </section>
+
+        <!-- البطاقة 3: فيديو المراقبة -->
+        <section class="bg-white border border-[#DCE3EC] rounded-[12px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
+          <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-[#EBF0F5]">
+            <h2 class="text-sm font-bold text-[#0F2744] flex items-center gap-2">
+              <span class="w-5 h-5 rounded-[6px] bg-[#0F2744] text-white text-[11px] font-bold inline-flex items-center justify-center">3</span>
+              <span>فيديو المراقبة (CCTV)</span>
+            </h2>
+            <span class="text-[10px] font-mono text-[#64748B]">MP4 / WebM</span>
+          </div>
+
+          <div id="videoDropzone"
+            class="border-2 border-dashed border-[#CBD5E1] hover:border-[#0F2744] rounded-[10px] p-3.5 text-center bg-[#F8FAFC] hover:bg-[#F1F5F9] transition-colors cursor-pointer">
+            <input id="videoFileInput" type="file" accept="video/*" class="hidden" />
+            <p class="text-xs font-semibold text-[#1E293B]">اسحب ملف فيديو المراقبة أو اضغط للاختيار</p>
+            <p class="text-[11px] text-[#64748B] mt-0.5">يُعالج الإطارات محلياً دون رفع الفيديو لأي خادم</p>
+            <div id="videoInfoPill"
+              class="hidden mt-2.5 px-2.5 py-1.5 rounded-[6px] bg-[#EBF0F7] border border-[#CBD5E1] text-[#0F2744] text-[11px] font-mono break-all">
+            </div>
+          </div>
+        </section>
+
+        <!-- البطاقة 4: إعدادات الفحص والتطابق -->
+        <section class="bg-white border border-[#DCE3EC] rounded-[12px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)] space-y-3.5">
+          <div class="flex items-center justify-between pb-2.5 border-b border-[#EBF0F5]">
+            <h2 class="text-sm font-bold text-[#0F2744] flex items-center gap-2">
+              <span class="w-5 h-5 rounded-[6px] bg-[#0F2744] text-white text-[11px] font-bold inline-flex items-center justify-center">4</span>
+              <span>إعدادات الفحص والتطابق</span>
+            </h2>
+          </div>
+
+          <!-- عتبة ثقة الكشف + أزرار الضبط السريع -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="vidConfSlider" class="text-xs font-semibold text-[#1E293B]">عتبة ثقة الكشف (Confidence)</label>
+              <span id="vidConfVal" class="px-2 py-0.5 rounded bg-[#EBF0F7] text-[#0F2744] text-xs font-mono font-bold">0.25</span>
+            </div>
+            <input id="vidConfSlider" type="range" min="0.05" max="0.95" step="0.01" value="0.25"
+              class="w-full h-2 bg-[#E2E8F0] rounded-lg cursor-pointer accent-[#0F2744]" />
+            <div class="grid grid-cols-3 gap-1.5 mt-2">
+              <button type="button" data-vid-preset="0.15"
+                class="vid-preset-btn py-1 px-1 rounded-[6px] text-[10px] font-semibold border border-[#CBD5E1] bg-white text-[#1E293B] hover:bg-[#F8FAFC] cursor-pointer">
+                0.15 حساسية عالية
+              </button>
+              <button type="button" data-vid-preset="0.25"
+                class="vid-preset-btn py-1 px-1 rounded-[6px] text-[10px] font-semibold border border-[#0F2744] bg-[#0F2744] text-white cursor-pointer">
+                0.25 متوازن
+              </button>
+              <button type="button" data-vid-preset="0.50"
+                class="vid-preset-btn py-1 px-1 rounded-[6px] text-[10px] font-semibold border border-[#CBD5E1] bg-white text-[#1E293B] hover:bg-[#F8FAFC] cursor-pointer">
+                0.50 صارم
+              </button>
+            </div>
+          </div>
+
+          <!-- عتبة التشابه المستهدف -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="simSlider" class="text-xs font-semibold text-[#1E293B]">عتبة تطابق الهدف (Similarity)</label>
+              <span id="simVal" class="px-2 py-0.5 rounded bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-xs font-mono font-bold">72%</span>
+            </div>
+            <input id="simSlider" type="range" min="0.45" max="0.95" step="0.01" value="0.72"
+              class="w-full h-2 bg-[#E2E8F0] rounded-lg cursor-pointer accent-[#B91C1C]" />
+            <div class="flex justify-between text-[10px] text-[#64748B] font-mono mt-0.5">
+              <span>45%</span>
+              <span>72%</span>
+              <span>95%</span>
+            </div>
+          </div>
+
+          <!-- معدل أخذ الإطارات -->
+          <div>
+            <label for="scanFpsSelect" class="block text-xs font-semibold text-[#1E293B] mb-1">معدل الفحص (Scan Rate)</label>
+            <select id="scanFpsSelect"
+              class="w-full px-3 py-2 rounded-[8px] bg-white border border-[#CBD5E1] focus:border-[#0F2744] focus:outline-none text-xs font-medium text-[#1E293B] cursor-pointer">
+              <option value="0.5">0.5 FPS — إطار كل ثانيتين (سريع)</option>
+              <option value="1" selected>1 FPS — إطار كل ثانية (افتراضي)</option>
+              <option value="2">2 FPS — إطاران في الثانية (متوسط)</option>
+              <option value="4">4 FPS — فحص دقيق ومفصل</option>
+            </select>
+          </div>
+
+          <!-- أزرار التحكم بالتشغيل -->
+          <div class="pt-1 space-y-2">
+            <div class="grid grid-cols-[1fr_auto] gap-2">
+              <button id="startScanBtn" type="button" disabled
+                class="py-2.5 px-3 rounded-[8px] bg-[#0F2744] hover:bg-[#1B3B63] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+                </svg>
+                <span>بدء البحث في الفيديو</span>
+              </button>
+
+              <button id="stopScanBtn" type="button" disabled
+                class="py-2.5 px-3.5 rounded-[8px] bg-[#FEF2F2] hover:bg-[#FEE2E2] disabled:opacity-40 disabled:cursor-not-allowed border border-[#FECACA] text-[#B91C1C] text-xs font-bold transition-colors cursor-pointer">
+                إيقاف
+              </button>
+            </div>
+
+            <button id="launchDemoBtn" type="button"
+              class="w-full py-2.5 px-3 rounded-[8px] bg-[#FEF9E7] hover:bg-[#FDF2C8] border-2 border-[#C59B27] text-[#0F2744] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer">
+              <svg class="w-4 h-4 text-[#A8821D] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>تشغيل عرض تجريبي تفاعلي (فيديو + هدف)</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- شريط حالة النظام -->
+        <div id="videoStatusToast"
+          class="bg-white border border-[#DCE3EC] border-r-4 border-r-[#0F2744] rounded-[10px] px-3.5 py-3 text-xs text-[#1E293B] leading-relaxed shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
+          ارفع <strong>صورة الهدف</strong> و<strong>فيديو المراقبة</strong> ثم اضغط «بدء البحث في الفيديو»، أو جرّب <strong>العرض التجريبي التفاعلي</strong> فوراً.
+        </div>
+      </aside>
+
+      <!-- مساحة العمل الرئيسية للتبويب الأول -->
+      <div class="flex flex-col gap-5 min-w-0">
+
+        <!-- 4 بطاقات KPI -->
+        <section class="grid grid-cols-2 xl:grid-cols-4 gap-3.5">
+          <div class="bg-white border border-[#DCE3EC] border-t-[3px] border-t-[#B91C1C] rounded-[10px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
+            <span class="text-xs font-semibold text-[#64748B]">مرات ظهور الهدف</span>
+            <p id="kpiVidMatches" class="text-2xl sm:text-3xl font-bold text-[#B91C1C] mt-1.5 font-mono">0</p>
+          </div>
+
+          <div class="bg-white border border-[#DCE3EC] border-t-[3px] border-t-[#C59B27] rounded-[10px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
+            <span class="text-xs font-semibold text-[#64748B]">أعلى نسبة تطابق</span>
+            <p id="kpiVidPeakSim" class="text-2xl sm:text-3xl font-bold text-[#0F2744] mt-1.5 font-mono">—</p>
+          </div>
+
+          <div class="bg-white border border-[#DCE3EC] border-t-[3px] border-t-[#0D7A5F] rounded-[10px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
+            <span class="text-xs font-semibold text-[#64748B]">الإطارات المفحوصة</span>
+            <p id="kpiVidFrames" class="text-2xl sm:text-3xl font-bold text-[#0D7A5F] mt-1.5 font-mono">0 / 0</p>
+          </div>
+
+          <div class="bg-white border border-[#DCE3EC] border-t-[3px] border-t-[#0F2744] rounded-[10px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
+            <span class="text-xs font-semibold text-[#64748B]">زمن الاستدلال / التقدم</span>
+            <p id="kpiVidSpeed" class="text-xl sm:text-2xl font-bold text-[#1E293B] mt-2 font-mono">—</p>
+          </div>
+        </section>
+
+        <!-- شاشة المراقبة + طبقة الصناديق + الخط الزمني للظهور -->
+        <section class="bg-white border border-[#DCE3EC] rounded-[12px] overflow-hidden shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
+          <!-- شريط الأدوات العلوي للشاشة -->
+          <div class="px-4 py-3 border-b border-[#DCE3EC] bg-[#FAFBFD] flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <h2 class="text-sm font-bold text-[#0F2744]">شاشة عرض المراقبة والتحليل</h2>
+              <span id="monitorTag"
+                class="px-2.5 py-0.5 rounded-[6px] bg-[#EBF0F7] border border-[#DCE3EC] text-[11px] font-mono text-[#1E293B] truncate max-w-[260px]">
+                بانتظار الفيديو
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="exportFramePngBtn" type="button" disabled
+                class="px-3 py-1.5 rounded-[8px] bg-[#0D7A5F] hover:bg-[#09614B] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold transition-colors cursor-pointer">
+                حفظ الإطار الحالي (PNG)
+              </button>
+              <button id="exportReportJsonBtn" type="button" disabled
+                class="px-3 py-1.5 rounded-[8px] bg-white hover:bg-[#F8FAFC] disabled:opacity-40 disabled:cursor-not-allowed border border-[#CBD5E1] text-[#1E293B] text-xs font-semibold transition-colors cursor-pointer">
+                تصدير تقرير الظهور (JSON)
+              </button>
+              <button id="exportTimelineCsvBtn" type="button" disabled
+                class="px-3 py-1.5 rounded-[8px] bg-white hover:bg-[#F8FAFC] disabled:opacity-40 disabled:cursor-not-allowed border border-[#CBD5E1] text-[#0F2744] text-xs font-semibold transition-colors cursor-pointer">
+                تصدير جدول زمني (CSV)
+              </button>
+            </div>
+          </div>
+
+          <!-- حاوية الفيديو الداكنة (#141B24) -->
+          <div class="p-3 sm:p-4 bg-white space-y-3.5">
+            <div class="relative min-h-[340px] sm:min-h-[430px] rounded-[10px] bg-[#141B24] border border-[#1E293B] flex items-center justify-center overflow-hidden p-2">
+              <!-- حالة الانتظار الفارغة -->
+              <div id="videoEmptyState" class="text-center max-w-md px-4 py-10">
+                <div class="w-14 h-14 mx-auto mb-3.5 rounded-[10px] bg-white/5 border border-white/15 flex items-center justify-center">
+                  <svg class="w-7 h-7 text-[#E5C158]" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                  </svg>
+                </div>
+                <h3 class="text-sm sm:text-base font-bold text-white">بانتظار فيديو المراقبة وصورة الهدف</h3>
+                <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">
+                  ارفع صورة الشخص المستهدف وفيديو CCTV للبدء، أو اضغط الزر أدناه لتشغيل مشهد مراقبة متحرك جاهز مع مطابقة فورية.
+                </p>
+                <button id="emptyLaunchDemoBtn" type="button"
+                  class="mt-4 px-4 py-2 rounded-[8px] bg-[#0F2744] hover:bg-[#1B3B63] border border-[#C59B27] text-white text-xs font-semibold transition-colors cursor-pointer">
+                  تشغيل العرض التجريبي التفاعلي الآن
+                </button>
+              </div>
+
+              <!-- حاوية الوسائط + طبقة الصناديق المتطابقة 1:1 -->
+              <div id="mediaStageWrapper" class="hidden relative inline-flex items-center justify-center max-w-full">
+                <video id="cctvVideo" class="hidden block max-w-full max-h-[500px] w-auto h-auto rounded-[6px]" playsinline muted preload="auto"></video>
+                <canvas id="demoVideoCanvas" width="960" height="540" class="hidden block max-w-full max-h-[500px] w-auto h-auto rounded-[6px]"></canvas>
+                <canvas id="videoOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full rounded-[6px]"></canvas>
+              </div>
+            </div>
+
+            <!-- شريط التحكم بالتشغيل + مؤشر التقدم -->
+            <div class="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-[10px] bg-[#F8FAFC] border border-[#DCE3EC]">
+              <div class="flex items-center gap-2.5">
+                <button id="playPauseBtn" type="button" disabled
+                  class="px-3.5 py-1.5 rounded-[7px] bg-[#0F2744] hover:bg-[#1B3B63] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                  <span id="playPauseText">تشغيل ▶</span>
+                </button>
+                <span id="currentTimeDisplay" class="text-xs font-mono font-bold text-[#0F2744]" dir="ltr">00:00.0 / 00:00.0</span>
+              </div>
+
+              <!-- شريط تقدم المسح -->
+              <div class="flex-1 min-w-[200px] max-w-md flex items-center gap-2.5">
+                <div class="flex-1 h-2.5 rounded-full bg-[#E2E8F0] overflow-hidden border border-[#CBD5E1]">
+                  <div id="scanProgressBar" class="h-full bg-gradient-to-l from-[#0F2744] to-[#C59B27] transition-all duration-150" style="width: 0%"></div>
+                </div>
+                <span id="scanProgressText" class="text-[11px] font-mono font-bold text-[#1E293B] w-24 text-left" dir="ltr">0% (00:00)</span>
+              </div>
+            </div>
+
+            <!-- الخط الزمني التفاعلي لظهور الهدف (Interactive Appearance Timeline Bar) -->
+            <div class="p-3.5 rounded-[10px] bg-[#FAFBFD] border border-[#DCE3EC]">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-bold text-[#0F2744]">الخط الزمني للظهور (Appearance Timeline)</span>
+                  <span class="text-[11px] text-[#64748B]">اضغط على أي علامة للانتقال الفوري إلى لحظة الظهور</span>
+                </div>
+                <div class="flex items-center gap-3 text-[11px]">
+                  <span class="inline-flex items-center gap-1 text-[#B91C1C] font-semibold">
+                    <span class="w-2.5 h-2.5 rounded-sm bg-[#B91C1C]"></span> تطابق مؤكد للهدف
+                  </span>
+                  <span class="inline-flex items-center gap-1 text-[#0D7A5F] font-semibold">
+                    <span class="w-2.5 h-2.5 rounded-sm bg-[#0D7A5F]"></span> أشخاص آخرون
+                  </span>
+                </div>
+              </div>
+
+              <!-- مسار الخط الزمني القابل للنقر -->
+              <div id="timelineTrack"
+                class="relative h-10 rounded-[8px] bg-[#EBF0F7] border border-[#CBD5E1] cursor-pointer overflow-hidden select-none"
+                title="اضغط للانتقال إلى أي لحظة في الفيديو">
+                <!-- شريط مؤشر الوقت الحالي -->
+                <div id="timelinePlayhead" class="absolute top-0 bottom-0 w-0.5 bg-[#0F2744] z-20 pointer-events-none" style="left: 0%"></div>
+                <!-- طبقة العلامات -->
+                <div id="timelineMarkersLayer" class="absolute inset-0 z-10"></div>
+              </div>
+
+              <div class="flex justify-between text-[10px] font-mono text-[#64748B] mt-1" dir="ltr">
+                <span>00:00</span>
+                <span id="timelineMidLabel">00:00</span>
+                <span id="timelineEndLabel">00:00</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- لوحة لقطات وطوابع زمنية لظهور الهدف -->
+        <section class="bg-white border border-[#DCE3EC] rounded-[12px] overflow-hidden shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
+          <div class="px-4 py-3 border-b border-[#DCE3EC] bg-[#FAFBFD] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-[#0F2744]">لقطات وطوابع زمنية لظهور الهدف</h2>
+              <p class="text-[11px] text-[#64748B] mt-0.5">اضغط على أي لقطة أو صف في الجدول للقفز مباشرة إلى تلك الثانية وعرض الصندوق المطابق</p>
+            </div>
+            <span id="matchesCountBadge" class="px-2.5 py-1 rounded-[6px] bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-xs font-mono font-bold">
+              0 تطابق
+            </span>
+          </div>
+
+          <!-- شريط بطاقات اللقطات المقصوصة (Snapshot Strip) -->
+          <div id="snapshotStripWrap" class="hidden p-3.5 border-b border-[#DCE3EC] bg-[#F8FAFC]">
+            <div id="snapshotStrip" class="flex gap-3 overflow-x-auto pb-1.5"></div>
+          </div>
+
+          <!-- الجدول المنظم لجميع التطابقات -->
+          <div class="overflow-x-auto max-h-[340px] overflow-y-auto">
+            <table class="w-full text-right border-collapse">
+              <thead class="sticky top-0 z-10 bg-[#F1F5F9] border-b border-[#DCE3EC] text-[11px] font-bold text-[#334155]">
+                <tr>
+                  <th class="py-2.5 px-3.5">اللقطة</th>
+                  <th class="py-2.5 px-3.5">الطابع الزمني</th>
+                  <th class="py-2.5 px-3.5 min-w-[155px]">نسبة التطابق (Similarity)</th>
+                  <th class="py-2.5 px-3.5">ثقة الكشف</th>
+                  <th class="py-2.5 px-3.5">الإحداثيات [x1, y1, x2, y2]</th>
+                  <th class="py-2.5 px-3.5">رقم الإطار</th>
+                </tr>
+              </thead>
+              <tbody id="matchesTbody" class="divide-y divide-[#E2E8F0] text-xs text-[#1E293B]">
+                <tr>
+                  <td colspan="6" class="py-8 px-4 text-center text-[#64748B]">
+                    لم يتم العثور على مطابقات بعد. ابدأ البحث في الفيديو أو شغّل العرض التجريبي.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- =====================================================================
+       3. مساحة التبويب الثاني: اختبار صورة مفردة (Single Image Detection)
+  ====================================================================== -->
+  <main id="singleWorkspace" class="hidden flex-1 w-full max-w-[1520px] mx-auto px-4 sm:px-6 py-5">
+    <div class="grid grid-cols-1 lg:grid-cols-[350px_minmax(0,1fr)] gap-5 items-start">
+
+      <!-- الشريط الجانبي للتبويب الثاني -->
+      <aside class="flex flex-col gap-4 w-full">
+        <!-- حالة النموذج المشترك أو API -->
+        <section class="bg-white border border-[#DCE3EC] rounded-[12px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)] space-y-3">
+          <div class="flex items-center justify-between pb-2.5 border-b border-[#EBF0F5]">
+            <h2 class="text-sm font-bold text-[#0F2744]">1. مصدر الاستدلال (صورة مفردة)</h2>
+            <span class="text-[10px] font-mono text-[#64748B]">YOLO11n</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-1 p-1 rounded-[8px] bg-[#F4F6F9] border border-[#DCE3EC]">
+            <button id="singleTabOnnx" type="button"
+              class="py-1.5 px-2 rounded-[6px] text-xs font-semibold bg-[#0F2744] text-white cursor-pointer">
+              محلي (.onnx)
+            </button>
+            <button id="singleTabApi" type="button"
+              class="py-1.5 px-2 rounded-[6px] text-xs font-semibold text-[#64748B] hover:text-[#1E293B] cursor-pointer">
+              خادم (.pt API)
+            </button>
+          </div>
+
+          <div id="singleOnnxHint" class="space-y-2">
+            <button id="singlePickOnnxBtn" type="button"
+              class="w-full py-2 px-3 rounded-[8px] bg-[#F8FAFC] hover:bg-[#EBF0F7] border border-dashed border-[#0F2744]/50 text-xs font-semibold text-[#0F2744] cursor-pointer">
+              اختيار / تغيير ملف EXP001_best_final.onnx
+            </button>
+            <p id="singleOnnxStatus" class="text-[11px] text-[#64748B]">
+              النموذج مشترك تلقائياً مع تبويب البحث في الفيديو.
+            </p>
+          </div>
+
+          <div id="singleApiBox" class="hidden">
+            <label for="singleApiUrl" class="block text-xs font-semibold text-[#1E293B] mb-1">رابط FastAPI (/predict)</label>
+            <input id="singleApiUrl" type="url" dir="ltr" value="http://localhost:8000/predict"
+              class="w-full px-3 py-2 rounded-[8px] bg-white border border-[#CBD5E1] text-xs font-mono text-[#1E293B]" />
+          </div>
+        </section>
+
+        <!-- رفع الصورة المفردة -->
+        <section class="bg-white border border-[#DCE3EC] rounded-[12px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
+          <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-[#EBF0F5]">
+            <h2 class="text-sm font-bold text-[#0F2744]">2. صورة الاختبار (CCTV)</h2>
+            <span class="text-[10px] font-mono text-[#64748B]">Ctrl+V</span>
+          </div>
+
+          <div id="singleImageDropzone"
+            class="border-2 border-dashed border-[#CBD5E1] hover:border-[#0F2744] rounded-[10px] p-4 text-center bg-[#F8FAFC] hover:bg-[#F1F5F9] transition-colors cursor-pointer">
+            <input id="singleImageInput" type="file" accept="image/*" class="hidden" />
+            <p class="text-xs font-semibold text-[#1E293B]">اسحب صورة كاميرا المراقبة أو اضغط للاختيار</p>
+            <p class="text-[11px] text-[#64748B] mt-1">JPG / PNG / WebP</p>
+            <div id="singleImagePill" class="hidden mt-2.5 px-2.5 py-1 rounded bg-[#EBF0F7] text-[#0F2744] text-[11px] font-mono break-all"></div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 mt-3">
+            <button id="singleRunBtn" type="button" disabled
+              class="py-2 px-3 rounded-[8px] bg-[#0F2744] hover:bg-[#1B3B63] disabled:opacity-45 text-white text-xs font-semibold cursor-pointer">
+              تشغيل الكشف
+            </button>
+            <button id="singleDemoBtn" type="button"
+              class="py-2 px-3 rounded-[8px] bg-[#FEF9E7] hover:bg-[#FDF2C8] border border-[#C59B27] text-[#0F2744] text-xs font-bold cursor-pointer">
+              مشهد تجريبي
+            </button>
+          </div>
+        </section>
+
+        <!-- ضبط العتبات للصورة المفردة -->
+        <section class="bg-white border border-[#DCE3EC] rounded-[12px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)] space-y-3.5">
+          <h2 class="text-sm font-bold text-[#0F2744] pb-2 border-b border-[#EBF0F5]">3. العتبات والعرض</h2>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-semibold">عتبة الثقة (Confidence)</span>
+              <span id="singleConfVal" class="font-mono font-bold text-[#0F2744]">0.25</span>
+            </div>
+            <input id="singleConfSlider" type="range" min="0.05" max="0.95" step="0.01" value="0.25"
+              class="w-full h-2 bg-[#E2E8F0] rounded-lg accent-[#0F2744] cursor-pointer" />
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-semibold">تداخل الصناديق (IoU NMS)</span>
+              <span id="singleIouVal" class="font-mono font-bold text-[#0F2744]">0.45</span>
+            </div>
+            <input id="singleIouSlider" type="range" min="0.10" max="0.90" step="0.01" value="0.45"
+              class="w-full h-2 bg-[#E2E8F0] rounded-lg accent-[#0F2744] cursor-pointer" />
+          </div>
+          <label class="flex items-center justify-between text-xs cursor-pointer">
+            <span>إظهار التسميات ونسب الثقة</span>
+            <input id="singleShowLabels" type="checkbox" checked class="w-4 h-4 accent-[#0F2744]" />
+          </label>
+        </section>
+
+        <div id="singleStatusToast"
+          class="bg-white border border-[#DCE3EC] border-r-4 border-r-[#0F2744] rounded-[10px] px-3.5 py-3 text-xs text-[#1E293B] leading-relaxed">
+          ارفع ملف النموذج <strong>.onnx</strong> وصورة لاختبار الكشف، أو جرّب «مشهد تجريبي».
+        </div>
+      </aside>
+
+      <!-- مساحة العرض والجدول للصورة المفردة -->
+      <div class="flex flex-col gap-5 min-w-0">
+        <section class="grid grid-cols-2 xl:grid-cols-4 gap-3.5">
+          <div class="bg-white border border-[#DCE3EC] border-t-[3px] border-t-[#0F2744] rounded-[10px] p-4">
+            <span class="text-xs font-semibold text-[#64748B]">عدد الأشخاص</span>
+            <p id="singleKpiCount" class="text-2xl font-bold text-[#0F2744] mt-1.5 font-mono">0</p>
+          </div>
+          <div class="bg-white border border-[#DCE3EC] border-t-[3px] border-t-[#0D7A5F] rounded-[10px] p-4">
+            <span class="text-xs font-semibold text-[#64748B]">متوسط الثقة</span>
+            <p id="singleKpiConf" class="text-2xl font-bold text-[#0D7A5F] mt-1.5 font-mono">—</p>
+          </div>
+          <div class="bg-white border border-[#DCE3EC] border-t-[3px] border-t-[#C59B27] rounded-[10px] p-4">
+            <span class="text-xs font-semibold text-[#64748B]">زمن الاستدلال</span>
+            <p id="singleKpiTime" class="text-2xl font-bold text-[#1E293B] mt-1.5 font-mono">—</p>
+          </div>
+          <div class="bg-white border border-[#DCE3EC] border-t-[3px] border-t-[#64748B] rounded-[10px] p-4">
+            <span class="text-xs font-semibold text-[#64748B]">أبعاد الصورة</span>
+            <p id="singleKpiRes" class="text-xl font-bold text-[#1E293B] mt-2 font-mono" dir="ltr">—</p>
+          </div>
+        </section>
+
+        <section class="bg-white border border-[#DCE3EC] rounded-[12px] overflow-hidden shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
+          <div class="px-4 py-3 border-b border-[#DCE3EC] bg-[#FAFBFD] flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-[#0F2744]">معاينة الكشف على الصورة المفردة</h2>
+            <div class="flex gap-2">
+              <button id="singleExportPngBtn" type="button" disabled
+                class="px-3 py-1.5 rounded-[8px] bg-[#0D7A5F] hover:bg-[#09614B] disabled:opacity-40 text-white text-xs font-semibold cursor-pointer">
+                حفظ الصورة (PNG)
+              </button>
+              <button id="singleExportJsonBtn" type="button" disabled
+                class="px-3 py-1.5 rounded-[8px] bg-white hover:bg-[#F8FAFC] disabled:opacity-40 border border-[#CBD5E1] text-[#1E293B] text-xs font-semibold cursor-pointer">
+                تصدير (JSON)
+              </button>
+            </div>
+          </div>
+          <div class="p-3 sm:p-4">
+            <div class="min-h-[360px] rounded-[10px] bg-[#141B24] border border-[#1E293B] flex items-center justify-center overflow-hidden p-2">
+              <p id="singleEmptyText" class="text-xs text-slate-300 text-center px-4">ارفع صورة كاميرا مراقبة أو اضغط «مشهد تجريبي» لعرض نتائج الكشف.</p>
+              <canvas id="singleResultCanvas" class="hidden max-w-full max-h-[560px] w-auto h-auto rounded-[6px]"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <section class="bg-white border border-[#DCE3EC] rounded-[12px] overflow-hidden shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
+          <div class="px-4 py-3 border-b border-[#DCE3EC] bg-[#FAFBFD] flex justify-between items-center">
+            <h2 class="text-sm font-bold text-[#0F2744]">جدول الكشوفات (مرّر لإبراز الصندوق)</h2>
+            <span id="singleTableMeta" class="text-xs font-mono text-[#64748B]">0 كشف</span>
+          </div>
+          <div class="overflow-x-auto max-h-[280px] overflow-y-auto">
+            <table class="w-full text-right border-collapse">
+              <thead class="sticky top-0 bg-[#F1F5F9] border-b border-[#DCE3EC] text-[11px] font-bold text-[#334155]">
+                <tr>
+                  <th class="py-2.5 px-4">#</th>
+                  <th class="py-2.5 px-4">الفئة</th>
+                  <th class="py-2.5 px-4">نسبة الثقة</th>
+                  <th class="py-2.5 px-4">الإحداثيات [x1, y1, x2, y2]</th>
+                  <th class="py-2.5 px-4">الأبعاد</th>
+                </tr>
+              </thead>
+              <tbody id="singleTbody" class="divide-y divide-[#E2E8F0] text-xs">
+                <tr><td colspan="5" class="py-7 text-center text-[#64748B]">لا توجد كشوفات معروضة حالياً.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- التذييل المؤسسي -->
+  <footer class="bg-white border-t border-[#DCE3EC] mt-auto">
+    <div class="max-w-[1520px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+      <span class="font-semibold text-[#0F2744]">AI CCTV Target Search • EXP-001 YOLO11n • م. عبدالرحمن المنجر</span>
+      <span class="font-mono text-[11px]">Local ONNX Runtime Web + Multi-Strip Visual Re-ID / FastAPI</span>
+    </div>
+  </footer>
+
+  <!-- =====================================================================
+       4. النافذة المنبثقة: دليل التصدير وخادم Re-ID المتقدم
+  ====================================================================== -->
+  <div id="guideModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F2744]/65 backdrop-blur-[2px]">
+    <div class="bg-white border border-[#DCE3EC] rounded-[12px] max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 bg-[#0F2744] text-white border-b-[3px] border-[#C59B27] flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm sm:text-base font-bold">دليل التصدير وخادم Re-ID المتقدم</h3>
+          <p class="text-[11px] text-slate-300 mt-0.5">تشغيل محلي في المتصفح عبر ONNX أو ربط خادم بايثون مع InsightFace / OpenCLIP</p>
+        </div>
+        <button id="closeGuideBtn" type="button"
+          class="px-2.5 py-1.5 rounded-[6px] bg-white/10 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer">
+          إغلاق ✕
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-5 text-xs leading-relaxed">
+        <!-- شرح معماري مختصر -->
+        <div class="p-3.5 rounded-[10px] bg-[#F8FAFC] border border-[#DCE3EC] border-r-4 border-r-[#C59B27]">
+          <h4 class="font-bold text-[#0F2744] text-sm mb-1">كيف يعمل البحث داخل المتصفح مقارنة بالخادم المتقدم؟</h4>
+          <p class="text-[#1E293B]">
+            • <strong>الوضع المحلي (Browser ONNX):</strong> يستخدم نموذجك المدرَّب <span class="font-mono text-[#0F2744]">EXP001_best_final.onnx</span> (YOLO11n) لاكتشاف جميع الأشخاص بدقة عالية، ثم يطبق واصف <strong>Multi-Strip Visual Appearance Re-ID</strong> (تحليل الألوان HSV لـ 3 مناطق تشريحية + البنية الضوئية والحواف). مثالي جداً لتتبع الشخص في تسجيلات نفس اليوم ونفس الملابس بسرعة فائقة.<br />
+            • <strong>خادم بايثون المتقدم (FastAPI + OpenCLIP / InsightFace):</strong> يُنصح به في بيئات الإنتاج عند تغيّر الإضاءة بشدة أو تغيّر الملابس أو الحاجة لمطابقة ملامح الوجه عبر كاميرات متباعدة.
+          </p>
+        </div>
+
+        <!-- أمر التشغيل المحلي -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <h4 class="font-bold text-[#0F2744]">1. تشغيل الصفحة محلياً بدون قيود المتصفح مع WebAssembly</h4>
+            <button type="button" data-copy="codeLocalCmd"
+              class="copy-btn px-3 py-1 rounded-[6px] bg-[#0F2744] hover:bg-[#1B3B63] text-white text-[11px] font-semibold cursor-pointer">
+              نسخ الأمر
+            </button>
+          </div>
+          <pre id="codeLocalCmd" dir="ltr" class="p-3 rounded-[8px] bg-[#141B24] text-slate-100 font-mono text-[11px] overflow-x-auto">python -m http.server 8000
+# افتح الرابط في المتصفح:
+# http://localhost:8000/cctv_target_search.html</pre>
+        </div>
+
+        <!-- كود FastAPI Re-ID المتقدم -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <h4 class="font-bold text-[#0F2744]">2. خادم FastAPI المتقدم (EXP001_best_final.pt + OpenCLIP / InsightFace Re-ID)</h4>
+            <button type="button" data-copy="codeBackendReID"
+              class="copy-btn px-3 py-1 rounded-[6px] bg-[#0F2744] hover:bg-[#1B3B63] text-white text-[11px] font-semibold cursor-pointer">
+              نسخ كود الخادم
+            </button>
+          </div>
+          <pre id="codeBackendReID" dir="ltr" class="p-3.5 rounded-[8px] bg-[#141B24] text-slate-100 font-mono text-[11px] overflow-x-auto leading-relaxed"># pip install fastapi uvicorn python-multipart ultralytics opencv-python pillow open_clip_torch torch
+# (أو لتطابق الوجوه بدقة: pip install insightface onnxruntime-gpu)
+import io, os, cv2, time, base64, tempfile
+import torch, open_clip
+import numpy as np
+from PIL import Image
+from fastapi import FastAPI, UploadFile, File, Form
+from fastapi.middleware.cors import CORSMiddleware
+from ultralytics import YOLO
+
+app = FastAPI(title="AI CCTV Target Search Re-ID API")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+yolo_model = YOLO("EXP001_best_final.pt")
+clip_model, _, clip_preprocess = open_clip.create_model_and_transforms("ViT-B-32", pretrained="laion2b_s34b_b79k")
+clip_model = clip_model.to(device).eval()
+
+@torch.no_grad()
+def get_embedding(pil_img: Image.Image) -> np.ndarray:
+    t = clip_preprocess(pil_img).unsqueeze(0).to(device)
+    feat = clip_model.encode_image(t)
+    feat = feat / feat.norm(dim=-1, keepdim=True)
+    return feat.cpu().numpy()[0]
+
+@app.post("/search-video")
+async def search_video(
+    target_image: UploadFile = File(...),
+    video: UploadFile = File(...),
+    conf: float = Form(0.25),
+    sim_threshold: float = Form(0.72),
+    fps: float = Form(1.0),
+):
+    target_pil = Image.open(io.BytesIO(await target_image.read())).convert("RGB")
+    target_emb = get_embedding(target_pil)
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as tmp:
+        tmp.write(await video.read())
+        vid_path = tmp.name
+
+    cap = cv2.VideoCapture(vid_path)
+    src_fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+    step = max(1, int(round(src_fps / max(fps, 0.25))))
+    matches, frame_idx, scanned = [], 0, 0
+    t0 = time.perf_counter()
+
+    while True:
+        ok, frame_bgr = cap.read()
+        if not ok:
+            break
+        if frame_idx % step == 0:
+            scanned += 1
+            ts = frame_idx / src_fps
+            res = yolo_model.predict(frame_bgr, conf=conf, imgsz=640, verbose=False)[0]
+            frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
+            for b in res.boxes:
+                x1, y1, x2, y2 = [int(v) for v in b.xyxy[0].tolist()]
+                crop = Image.fromarray(frame_rgb[max(0, y1):y2, max(0, x1):x2])
+                if crop.width < 12 or crop.height < 12:
+                    continue
+                sim = float(np.dot(target_emb, get_embedding(crop)))
+                if sim >= sim_threshold:
+                    buf = io.BytesIO()
+                    crop.thumbnail((140, 180))
+                    crop.save(buf, format="JPEG", quality=82)
+                    matches.append({
+                        "timestamp": round(ts, 2),
+                        "frame_index": frame_idx,
+                        "similarity": round(sim, 4),
+                        "confidence": round(float(b.conf[0]), 4),
+                        "bbox": [x1, y1, x2, y2],
+                        "snapshot": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+                    })
+        frame_idx += 1
+
+    cap.release()
+    os.remove(vid_path)
+    return {"scanned_frames": scanned, "elapsed_ms": round((time.perf_counter() - t0) * 1000, 1), "matches": matches}
+
+@app.post("/predict")
+async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25), iou: float = Form(0.45)):
+    img = Image.open(io.BytesIO(await image.read())).convert("RGB")
+    t0 = time.perf_counter()
+    res = yolo_model.predict(img, conf=conf, iou=iou, imgsz=640, verbose=False)[0]
+    dets = []
+    for b in res.boxes:
+        x1, y1, x2, y2 = b.xyxy[0].tolist()
+        dets.append({"x1": x1, "y1": y1, "x2": x2, "y2": y2, "confidence": float(b.conf[0]), "label": "person"})
+    return {"detections": dets, "inference_ms": round((time.perf_counter() - t0) * 1000, 2)}
+
+# التشغيل: uvicorn server:app --host 0.0.0.0 --port 8000</pre>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-[#F8FAFC] border-t border-[#DCE3EC] flex justify-end">
+        <button id="closeGuideFooterBtn" type="button"
+          class="px-4 py-2 rounded-[8px] bg-white hover:bg-[#F1F5F9] border border-[#CBD5E1] text-xs font-semibold text-[#1E293B] cursor-pointer">
+          إغلاق
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       5. المحرك البرمجي المعياري (ONNX YOLO11n + Multi-Strip Re-ID + Demo Engine)
+  ====================================================================== -->
+  <script>
+    (() => {
+      'use strict';
+
+      // تهيئة مسار WebAssembly لمكتبة ONNX Runtime Web
+      if (typeof ort !== 'undefined' && ort.env && ort.env.wasm) {
+        ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+        ort.env.wasm.numThreads = 1;
+      }
+
+      // ===================================================================
+      // الحالة المشتركة للنظام (Shared State)
+      // ===================================================================
+      const app = {
+        activeTab: 'video', // 'video' | 'single'
+
+        // نموذج ONNX المشترك بين التبويبين
+        session: null,
+        inputName: 'images',
+        outputName: 'output0',
+        modelFileName: '',
+
+        // حالة تبويب البحث في الفيديو
+        videoEngineMode: 'onnx', // 'onnx' | 'api'
+        targetImage: null,
+        targetImageFile: null,
+        targetImageName: '',
+        targetCropCanvas: null,
+        targetDescriptor: null,
+
+        videoFile: null,
+        videoUrl: null,
+        videoDuration: 0,
+        videoWidth: 0,
+        videoHeight: 0,
+        isDemoMode: false,
+
+        // محرك العرض التجريبي المتحرك
+        demoDuration: 15.0,
+        demoCurrentTime: 0,
+        demoPlaying: false,
+        demoRafId: null,
+        demoLastTick: 0,
+
+        // حالة الفحص والنتائج
+        scanning: false,
+        cancelScan: false,
+        frameResults: [],  // [{ timestamp, frameIndex, detections: [{x1,y1,x2,y2,confidence,similarity,isMatch}] }]
+        matches: [],       // [{ id, timestamp, frameIndex, similarity, confidence, x1,y1,x2,y2, snapshot }]
+        activeFrameData: null,
+
+        // حالة تبويب الصورة المفردة
+        singleEngineMode: 'onnx',
+        singleImage: null,
+        singleImageFile: null,
+        singleImageName: '',
+        singleRawCandidates: [],
+        singleDetections: [],
+        singleInferenceMs: null,
+        singleHoverIdx: -1,
+        singleIsDemo: false
+      };
+
+      // ===================================================================
+      // مراجع عناصر DOM
+      // ===================================================================
+      const $ = (id) => document.getElementById(id);
+
+      const ui = {
+        // Header & Nav
+        globalModelBadge: $('globalModelBadge'),
+        globalModelDot: $('globalModelDot'),
+        globalModelText: $('globalModelText'),
+        navTabVideo: $('navTabVideo'),
+        navTabSingle: $('navTabSingle'),
+        videoWorkspace: $('videoWorkspace'),
+        singleWorkspace: $('singleWorkspace'),
+
+        // Video Sidebar
+        engineTabOnnx: $('engineTabOnnx'),
+        engineTabApi: $('engineTabApi'),
+        engineOnnxPanel: $('engineOnnxPanel'),
+        engineApiPanel: $('engineApiPanel'),
+        onnxDropzone: $('onnxDropzone'),
+        onnxFileInput: $('onnxFileInput'),
+        onnxFilePill: $('onnxFilePill'),
+        videoApiUrl: $('videoApiUrl'),
+
+        targetDropzone: $('targetDropzone'),
+        targetFileInput: $('targetFileInput'),
+        targetPreviewBox: $('targetPreviewBox'),
+        targetOrigCanvas: $('targetOrigCanvas'),
+        targetCropCanvas: $('targetCropCanvas'),
+        targetCropLabel: $('targetCropLabel'),
+        targetMetaText: $('targetMetaText'),
+        autoCropTargetChk: $('autoCropTargetChk'),
+
+        videoDropzone: $('videoDropzone'),
+        videoFileInput: $('videoFileInput'),
+        videoInfoPill: $('videoInfoPill'),
+
+        vidConfSlider: $('vidConfSlider'),
+        vidConfVal: $('vidConfVal'),
+        vidPresetBtns: document.querySelectorAll('.vid-preset-btn'),
+        simSlider: $('simSlider'),
+        simVal: $('simVal'),
+        scanFpsSelect: $('scanFpsSelect'),
+        startScanBtn: $('startScanBtn'),
+        stopScanBtn: $('stopScanBtn'),
+        launchDemoBtn: $('launchDemoBtn'),
+        emptyLaunchDemoBtn: $('emptyLaunchDemoBtn'),
+        videoStatusToast: $('videoStatusToast'),
+
+        // Video Main Area
+        kpiVidMatches: $('kpiVidMatches'),
+        kpiVidPeakSim: $('kpiVidPeakSim'),
+        kpiVidFrames: $('kpiVidFrames'),
+        kpiVidSpeed: $('kpiVidSpeed'),
+        monitorTag: $('monitorTag'),
+        exportFramePngBtn: $('exportFramePngBtn'),
+        exportReportJsonBtn: $('exportReportJsonBtn'),
+        exportTimelineCsvBtn: $('exportTimelineCsvBtn'),
+        videoEmptyState: $('videoEmptyState'),
+        mediaStageWrapper: $('mediaStageWrapper'),
+        cctvVideo: $('cctvVideo'),
+        demoVideoCanvas: $('demoVideoCanvas'),
+        videoOverlayCanvas: $('videoOverlayCanvas'),
+        playPauseBtn: $('playPauseBtn'),
+        playPauseText: $('playPauseText'),
+        currentTimeDisplay: $('currentTimeDisplay'),
+        scanProgressBar: $('scanProgressBar'),
+        scanProgressText: $('scanProgressText'),
+        timelineTrack: $('timelineTrack'),
+        timelinePlayhead: $('timelinePlayhead'),
+        timelineMarkersLayer: $('timelineMarkersLayer'),
+        timelineMidLabel: $('timelineMidLabel'),
+        timelineEndLabel: $('timelineEndLabel'),
+        matchesCountBadge: $('matchesCountBadge'),
+        snapshotStripWrap: $('snapshotStripWrap'),
+        snapshotStrip: $('snapshotStrip'),
+        matchesTbody: $('matchesTbody'),
+
+        // Single Image Tab
+        singleTabOnnx: $('singleTabOnnx'),
+        singleTabApi: $('singleTabApi'),
+        singleOnnxHint: $('singleOnnxHint'),
+        singlePickOnnxBtn: $('singlePickOnnxBtn'),
+        singleOnnxStatus: $('singleOnnxStatus'),
+        singleApiBox: $('singleApiBox'),
+        singleApiUrl: $('singleApiUrl'),
+        singleImageDropzone: $('singleImageDropzone'),
+        singleImageInput: $('singleImageInput'),
+        singleImagePill: $('singleImagePill'),
+        singleRunBtn: $('singleRunBtn'),
+        singleDemoBtn: $('singleDemoBtn'),
+        singleConfSlider: $('singleConfSlider'),
+        singleConfVal: $('singleConfVal'),
+        singleIouSlider: $('singleIouSlider'),
+        singleIouVal: $('singleIouVal'),
+        singleShowLabels: $('singleShowLabels'),
+        singleStatusToast: $('singleStatusToast'),
+        singleKpiCount: $('singleKpiCount'),
+        singleKpiConf: $('singleKpiConf'),
+        singleKpiTime: $('singleKpiTime'),
+        singleKpiRes: $('singleKpiRes'),
+        singleExportPngBtn: $('singleExportPngBtn'),
+        singleExportJsonBtn: $('singleExportJsonBtn'),
+        singleEmptyText: $('singleEmptyText'),
+        singleResultCanvas: $('singleResultCanvas'),
+        singleTableMeta: $('singleTableMeta'),
+        singleTbody: $('singleTbody'),
+
+        // Modal
+        guideModal: $('guideModal'),
+        openGuideBtn: $('openGuideBtn'),
+        closeGuideBtn: $('closeGuideBtn'),
+        closeGuideFooterBtn: $('closeGuideFooterBtn'),
+        copyBtns: document.querySelectorAll('.copy-btn')
+      };
+
+      // ===================================================================
+      // أدوات مساعدة عامة (Helpers)
+      // ===================================================================
+      function formatTime(sec) {
+        if (!isFinite(sec) || sec < 0) sec = 0;
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${String(m).padStart(2, '0')}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
+      }
+
+      function formatTimeShort(sec) {
+        if (!isFinite(sec) || sec < 0) sec = 0;
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function setToast(el, html, type = 'info') {
+        const cls = {
+          info: 'bg-white border border-[#DCE3EC] border-r-4 border-r-[#0F2744] text-[#1E293B]',
+          success: 'bg-[#ECFDF5] border border-[#A7F3D0] border-r-4 border-r-[#0D7A5F] text-[#065F46]',
+          warn: 'bg-[#FEF9E7] border border-[#F3D785] border-r-4 border-r-[#C59B27] text-[#78530A]',
+          error: 'bg-[#FEF2F2] border border-[#FECACA] border-r-4 border-r-[#B91C1C] text-[#991B1B]'
+        };
+        el.className = `rounded-[10px] px-3.5 py-3 text-xs leading-relaxed shadow-[0_1px_3px_rgba(15,39,68,0.05)] ${cls[type] || cls.info}`;
+        el.innerHTML = html;
+      }
+
+      function setGlobalBadge(text, state = 'idle') {
+        ui.globalModelText.textContent = text;
+        const styles = {
+          idle: ['bg-white/10 border-white/20 text-slate-200', 'bg-slate-400'],
+          loading: ['bg-amber-500/20 border-amber-300/45 text-amber-100', 'bg-amber-400 animate-pulse'],
+          ready: ['bg-[#0D7A5F]/40 border-emerald-300/45 text-emerald-100', 'bg-emerald-400'],
+          error: ['bg-red-500/25 border-red-300/45 text-red-100', 'bg-red-400']
+        };
+        const [boxCls, dotCls] = styles[state] || styles.idle;
+        ui.globalModelBadge.className = `inline-flex items-center gap-2 px-3 py-1.5 rounded-[8px] border text-xs font-semibold ${boxCls}`;
+        ui.globalModelDot.className = `w-2 h-2 rounded-full shrink-0 ${dotCls}`;
+      }
+
+      function bindDropzone(zone, input, onFile) {
+        zone.addEventListener('click', () => input.click());
+        ['dragenter', 'dragover'].forEach((ev) => {
+          zone.addEventListener(ev, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            zone.classList.add('border-[#0F2744]', 'bg-[#EBF0F7]');
+          });
+        });
+        ['dragleave', 'drop'].forEach((ev) => {
+          zone.addEventListener(ev, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            zone.classList.remove('border-[#0F2744]', 'bg-[#EBF0F7]');
+          });
+        });
+        zone.addEventListener('drop', (e) => {
+          const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (f) onFile(f);
+        });
+        input.addEventListener('change', () => {
+          if (input.files && input.files[0]) {
+            onFile(input.files[0]);
+            input.value = '';
+          }
+        });
+      }
+
+      function updateScanButtonState() {
+        const hasTarget = Boolean(app.targetImage);
+        const hasVideo = app.isDemoMode || Boolean(app.videoFile && app.videoDuration > 0);
+        ui.startScanBtn.disabled = app.scanning || !(hasTarget && hasVideo);
+        ui.stopScanBtn.disabled = !app.scanning;
+      }
+
+      function updateSingleRunState() {
+        const hasImg = Boolean(app.singleImage);
+        ui.singleRunBtn.disabled = !hasImg || (app.singleEngineMode === 'onnx' && !app.session && !app.singleIsDemo);
+      }
+
+      // ===================================================================
+      // التبديل بين التبويبين الرئيسيين (Video Search / Single Image)
+      // ===================================================================
+      function switchWorkspace(tab) {
+        app.activeTab = tab;
+        const isVideo = tab === 'video';
+        ui.videoWorkspace.classList.toggle('hidden', !isVideo);
+        ui.singleWorkspace.classList.toggle('hidden', isVideo);
+        ui.navTabVideo.setAttribute('aria-selected', String(isVideo));
+        ui.navTabSingle.setAttribute('aria-selected', String(!isVideo));
+
+        if (isVideo) {
+          ui.navTabVideo.className = 'px-4 py-2 rounded-[8px] text-xs sm:text-sm font-semibold transition-all inline-flex items-center gap-2 bg-white text-[#0F2744] shadow-sm cursor-pointer';
+          ui.navTabSingle.className = 'px-4 py-2 rounded-[8px] text-xs sm:text-sm font-semibold transition-all inline-flex items-center gap-2 bg-transparent text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer';
+        } else {
+          ui.navTabSingle.className = 'px-4 py-2 rounded-[8px] text-xs sm:text-sm font-semibold transition-all inline-flex items-center gap-2 bg-white text-[#0F2744] shadow-sm cursor-pointer';
+          ui.navTabVideo.className = 'px-4 py-2 rounded-[8px] text-xs sm:text-sm font-semibold transition-all inline-flex items-center gap-2 bg-transparent text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer';
+        }
+      }
+
+      ui.navTabVideo.addEventListener('click', () => switchWorkspace('video'));
+      ui.navTabSingle.addEventListener('click', () => switchWorkspace('single'));
+
+      // تبديل محرك الفيديو (ONNX / FastAPI)
+      function setVideoEngineMode(mode) {
+        app.videoEngineMode = mode;
+        const isOnnx = mode === 'onnx';
+        ui.engineOnnxPanel.classList.toggle('hidden', !isOnnx);
+        ui.engineApiPanel.classList.toggle('hidden', isOnnx);
+        ui.engineTabOnnx.className = isOnnx
+          ? 'py-1.5 px-2 rounded-[6px] text-xs font-semibold bg-[#0F2744] text-white shadow-sm transition-all cursor-pointer'
+          : 'py-1.5 px-2 rounded-[6px] text-xs font-semibold text-[#64748B] hover:text-[#1E293B] transition-all cursor-pointer';
+        ui.engineTabApi.className = !isOnnx
+          ? 'py-1.5 px-2 rounded-[6px] text-xs font-semibold bg-[#0F2744] text-white shadow-sm transition-all cursor-pointer'
+          : 'py-1.5 px-2 rounded-[6px] text-xs font-semibold text-[#64748B] hover:text-[#1E293B] transition-all cursor-pointer';
+        if (!isOnnx) {
+          setGlobalBadge('وضع خادم FastAPI Re-ID', 'ready');
+        } else if (app.session) {
+          setGlobalBadge(`ONNX جاهز: ${app.modelFileName}`, 'ready');
+        } else {
+          setGlobalBadge('الوضع البصري الاحتياطي (بانتظار ONNX)', 'idle');
+        }
+      }
+
+      ui.engineTabOnnx.addEventListener('click', () => setVideoEngineMode('onnx'));
+      ui.engineTabApi.addEventListener('click', () => setVideoEngineMode('api'));
+
+      // تبديل محرك الصورة المفردة
+      function setSingleEngineMode(mode) {
+        app.singleEngineMode = mode;
+        const isOnnx = mode === 'onnx';
+        ui.singleOnnxHint.classList.toggle('hidden', !isOnnx);
+        ui.singleApiBox.classList.toggle('hidden', isOnnx);
+        ui.singleTabOnnx.className = isOnnx
+          ? 'py-1.5 px-2 rounded-[6px] text-xs font-semibold bg-[#0F2744] text-white cursor-pointer'
+          : 'py-1.5 px-2 rounded-[6px] text-xs font-semibold text-[#64748B] hover:text-[#1E293B] cursor-pointer';
+        ui.singleTabApi.className = !isOnnx
+          ? 'py-1.5 px-2 rounded-[6px] text-xs font-semibold bg-[#0F2744] text-white cursor-pointer'
+          : 'py-1.5 px-2 rounded-[6px] text-xs font-semibold text-[#64748B] hover:text-[#1E293B] cursor-pointer';
+        updateSingleRunState();
+      }
+      ui.singleTabOnnx.addEventListener('click', () => setSingleEngineMode('onnx'));
+      ui.singleTabApi.addEventListener('click', () => setSingleEngineMode('api'));
+      ui.singlePickOnnxBtn.addEventListener('click', () => ui.onnxFileInput.click());
+
+      // ===================================================================
+      // محرك تحميل واستدلال YOLO11n ONNX
+      // ===================================================================
+      async function loadOnnxModel(file) {
+        if (!file.name.toLowerCase().endsWith('.onnx')) {
+          setToast(ui.videoStatusToast, 'يرجى اختيار ملف بامتداد <strong class="font-mono">.onnx</strong> مثل EXP001_best_final.onnx.', 'error');
+          return;
+        }
+        if (typeof ort === 'undefined') {
+          setToast(ui.videoStatusToast, 'تعذر تحميل مكتبة <span class="font-mono">onnxruntime-web</span>. تأكد من الاتصال بالإنترنت.', 'error');
+          return;
+        }
+
+        const sizeMB = (file.size / 1048576).toFixed(2);
+        setGlobalBadge('جارٍ تحميل YOLO11n ONNX...', 'loading');
+        setToast(ui.videoStatusToast, `جارٍ تهيئة النموذج <strong class="font-mono">${file.name}</strong> (${sizeMB} MB)...`, 'info');
+
+        try {
+          const buf = new Uint8Array(await file.arrayBuffer());
+          let sess = null;
+          let providerName = 'WASM';
+          try {
+            sess = await ort.InferenceSession.create(buf, { executionProviders: ['webgpu', 'wasm'], graphOptimizationLevel: 'all' });
+            providerName = 'WebGPU/WASM';
+          } catch (_) {
+            sess = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+            providerName = 'WASM';
+          }
+
+          app.session = sess;
+          app.inputName = sess.inputNames[0];
+          app.outputName = sess.outputNames[0];
+          app.modelFileName = file.name;
+
+          ui.onnxFilePill.textContent = `${file.name} (${sizeMB} MB • ${providerName})`;
+          ui.onnxFilePill.classList.remove('hidden');
+          ui.singleOnnxStatus.innerHTML = `<span class="text-[#0D7A5F] font-semibold">جاهز:</span> <span class="font-mono">${file.name}</span> (${sizeMB} MB)`;
+
+          setGlobalBadge(`ONNX جاهز: ${file.name}`, 'ready');
+          setToast(ui.videoStatusToast, `تم تحميل نموذج <strong>YOLO11n</strong> بنجاح (${providerName}). البحث الآن يعمل بالكشف الكامل للأشخاص + مطابقة المظهر.`, 'success');
+          updateSingleRunState();
+
+          // إذا كانت صورة الهدف محملة ومفعّل القص التلقائي، أعد استخراج الهدف بـ YOLO11n
+          if (app.targetImage && ui.autoCropTargetChk.checked) {
+            await prepareTargetDescriptor();
+          }
+        } catch (err) {
+          console.error('ONNX Load Error:', err);
+          app.session = null;
+          setGlobalBadge('فشل تحميل ONNX', 'error');
+          setToast(ui.videoStatusToast, `تعذر تحميل ملف ONNX: <strong>${err.message || err}</strong>. شغّل الصفحة عبر <span class="font-mono">python -m http.server 8000</span>.`, 'error');
+        }
+      }
+
+      bindDropzone(ui.onnxDropzone, ui.onnxFileInput, loadOnnxModel);
+
+      // معالجة Letterbox القياسية 640x640 (رمادي #727272 + RGB CHW 0-1)
+      const _yoloPrepCanvas = document.createElement('canvas');
+      _yoloPrepCanvas.width = 640;
+      _yoloPrepCanvas.height = 640;
+      const _yoloPrepCtx = _yoloPrepCanvas.getContext('2d', { willReadFrequently: true });
+
+      function preprocessYOLO(source, size = 640) {
+        if (_yoloPrepCanvas.width !== size) {
+          _yoloPrepCanvas.width = size;
+          _yoloPrepCanvas.height = size;
+        }
+        const origW = source.naturalWidth || source.videoWidth || source.width;
+        const origH = source.naturalHeight || source.videoHeight || source.height;
+        const scale = Math.min(size / origW, size / origH);
+        const newW = Math.round(origW * scale);
+        const newH = Math.round(origH * scale);
+        const padX = Math.floor((size - newW) / 2);
+        const padY = Math.floor((size - newH) / 2);
+
+        _yoloPrepCtx.fillStyle = '#727272';
+        _yoloPrepCtx.fillRect(0, 0, size, size);
+        _yoloPrepCtx.drawImage(source, 0, 0, origW, origH, padX, padY, newW, newH);
+
+        const rgba = _yoloPrepCtx.getImageData(0, 0, size, size).data;
+        const area = size * size;
+        const floatData = new Float32Array(3 * area);
+        for (let i = 0; i < area; i++) {
+          const p = i * 4;
+          floatData[i] = rgba[p] / 255.0;
+          floatData[area + i] = rgba[p + 1] / 255.0;
+          floatData[2 * area + i] = rgba[p + 2] / 255.0;
+        }
+        return {
+          tensor: new ort.Tensor('float32', floatData, [1, 3, size, size]),
+          meta: { origW, origH, scale, padX, padY, size }
+        };
+      }
+
+      // تحليل مخرجات YOLO11 ([1, 5, 8400] / [1, 8400, 5] / [1, N, 6])
+      function parseYOLOOutput(outputTensor, meta, minConf = 0.05) {
+        const data = outputTensor.data;
+        const dims = outputTensor.dims;
+        const { origW, origH, scale, padX, padY, size } = meta;
+
+        let channels = 0, numBoxes = 0, transposed = false;
+        if (dims.length === 3) {
+          if (dims[1] < dims[2]) {
+            channels = dims[1]; numBoxes = dims[2]; transposed = false;
+          } else {
+            numBoxes = dims[1]; channels = dims[2]; transposed = true;
+          }
+        } else {
+          throw new Error(`شكل مخرجات غير مدعوم: [${dims.join(', ')}]`);
+        }
+
+        const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+        const boxes = [];
+
+        // صيغة NMS مدمجة [1, N, 6]
+        if (transposed && channels === 6 && numBoxes <= 500) {
+          for (let i = 0; i < numBoxes; i++) {
+            const base = i * 6;
+            const score = data[base + 4];
+            const cls = Math.round(data[base + 5]);
+            if (score < minConf || cls !== 0) continue;
+            let x1 = data[base], y1 = data[base + 1], x2 = data[base + 2], y2 = data[base + 3];
+            if (Math.max(x1, y1, x2, y2) <= 1.5) { x1 *= size; y1 *= size; x2 *= size; y2 *= size; }
+            const ox1 = clamp((x1 - padX) / scale, 0, origW);
+            const oy1 = clamp((y1 - padY) / scale, 0, origH);
+            const ox2 = clamp((x2 - padX) / scale, 0, origW);
+            const oy2 = clamp((y2 - padY) / scale, 0, origH);
+            if (ox2 > ox1 + 2 && oy2 > oy1 + 2) {
+              boxes.push({ x1: ox1, y1: oy1, x2: ox2, y2: oy2, confidence: score, label: 'person' });
+            }
+          }
+          return boxes;
+        }
+
+        const read = (c, i) => (transposed ? data[i * channels + c] : data[c * numBoxes + i]);
+        let maxC = 0;
+        for (let i = 0; i < Math.min(numBoxes, 150); i++) {
+          maxC = Math.max(maxC, read(0, i), read(1, i), read(2, i), read(3, i));
+        }
+        const norm = maxC > 0 && maxC <= 1.5;
+
+        for (let i = 0; i < numBoxes; i++) {
+          let bestScore = 0, bestCls = 0;
+          for (let c = 4; c < channels; c++) {
+            const s = read(c, i);
+            if (s > bestScore) { bestScore = s; bestCls = c - 4; }
+          }
+          if (bestScore < minConf) continue;
+          if (channels > 5 && bestCls !== 0) continue;
+
+          let cx = read(0, i), cy = read(1, i), bw = read(2, i), bh = read(3, i);
+          if (norm) { cx *= size; cy *= size; bw *= size; bh *= size; }
+          const ox1 = clamp((cx - bw / 2 - padX) / scale, 0, origW);
+          const oy1 = clamp((cy - bh / 2 - padY) / scale, 0, origH);
+          const ox2 = clamp((cx + bw / 2 - padX) / scale, 0, origW);
+          const oy2 = clamp((cy + bh / 2 - padY) / scale, 0, origH);
+          if (ox2 > ox1 + 2 && oy2 > oy1 + 2) {
+            boxes.push({ x1: ox1, y1: oy1, x2: ox2, y2: oy2, confidence: bestScore, label: 'person' });
+          }
+        }
+        return boxes;
+      }
+
+      function computeIoU(a, b) {
+        const ix1 = Math.max(a.x1, b.x1), iy1 = Math.max(a.y1, b.y1);
+        const ix2 = Math.min(a.x2, b.x2), iy2 = Math.min(a.y2, b.y2);
+        const inter = Math.max(0, ix2 - ix1) * Math.max(0, iy2 - iy1);
+        if (inter <= 0) return 0;
+        const areaA = Math.max(0, a.x2 - a.x1) * Math.max(0, a.y2 - a.y1);
+        const areaB = Math.max(0, b.x2 - b.x1) * Math.max(0, b.y2 - b.y1);
+        return inter / (areaA + areaB - inter + 1e-6);
+      }
+
+      function applyNMS(boxes, confThresh, iouThresh = 0.45, scoreKey = 'confidence') {
+        const sorted = boxes.filter((b) => b[scoreKey] >= confThresh).sort((a, b) => b[scoreKey] - a[scoreKey]);
+        const kept = [];
+        for (const box of sorted) {
+          let overlap = false;
+          for (const k of kept) {
+            if (computeIoU(box, k) > iouThresh) { overlap = true; break; }
+          }
+          if (!overlap) kept.push(box);
+        }
+        return kept;
+      }
+
+      async function detectPeopleWithYOLO(source, confThresh = 0.25, iouThresh = 0.45) {
+        const { tensor, meta } = preprocessYOLO(source, 640);
+        const outputs = await app.session.run({ [app.inputName]: tensor });
+        const outTensor = outputs[app.outputName] || Object.values(outputs)[0];
+        const raw = parseYOLOOutput(outTensor, meta, 0.05);
+        return {
+          raw,
+          detections: applyNMS(raw, confThresh, iouThresh, 'confidence')
+        };
+      }
+
+      // ===================================================================
+      // المرحلة 2: واصف المظهر البصري متعدد الشرائح (Multi-Strip Visual Re-ID)
+      // - إعادة التحجيم إلى 48×96 مع التركيز على الـ 75% الوسطى عرضياً
+      // - 3 مناطق تشريحية: علوي (0–25%)، جذع/وسط (25–65% وزن 0.50)، سفلي (65–100% وزن 0.30)
+      // - بنية الإضاءة والحواف العالمية (وزن 0.20)
+      // - هيستوغرام HSV مكمم: Hue 12 × Sat 4 + Val 4 لكل منطقة + تطبيع L2
+      // ===================================================================
+      const _reidCanvas = document.createElement('canvas');
+      _reidCanvas.width = 48;
+      _reidCanvas.height = 96;
+      const _reidCtx = _reidCanvas.getContext('2d', { willReadFrequently: true });
+
+      function rgbToHsv(r, g, b) {
+        const rn = r / 255, gn = g / 255, bn = b / 255;
+        const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+        const d = max - min;
+        let h = 0;
+        if (d > 1e-5) {
+          if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) / 6;
+          else if (max === gn) h = ((bn - rn) / d + 2) / 6;
+          else h = ((rn - gn) / d + 4) / 6;
+        }
+        const s = max > 1e-5 ? d / max : 0;
+        return [h, s, max];
+      }
+
+      function l2Normalize(vec) {
+        let sumSq = 0;
+        for (let i = 0; i < vec.length; i++) sumSq += vec[i] * vec[i];
+        const norm = Math.sqrt(sumSq);
+        if (norm > 1e-8) {
+          for (let i = 0; i < vec.length; i++) vec[i] /= norm;
+        }
+        return vec;
+      }
+
+      function cosineSimilarity(a, b) {
+        let dot = 0;
+        for (let i = 0; i < a.length; i++) dot += a[i] * b[i];
+        return Math.max(0, Math.min(1, dot));
+      }
+
+      function extractReIDDescriptor(source, sx, sy, sw, sh) {
+        const W = 48, H = 96;
+        _reidCtx.clearRect(0, 0, W, H);
+        _reidCtx.drawImage(source, sx, sy, Math.max(1, sw), Math.max(1, sh), 0, 0, W, H);
+        const data = _reidCtx.getImageData(0, 0, W, H).data;
+
+        // التركيز على النطاق العرضي الداخلي 75% لتقليل ضوضاء الخلفية
+        const xStart = Math.floor(W * 0.125); // 6
+        const xEnd = Math.ceil(W * 0.875);    // 42
+
+        // 3 مناطق تشريحية: علوي (0-25%)، جذع (25-65%)، سفلي (65-100%)
+        const zones = [
+          { y0: 0, y1: 24, hist: new Float32Array(52) },   // 12*4 HS + 4 V = 52
+          { y0: 24, y1: 62, hist: new Float32Array(52) },
+          { y0: 62, y1: 96, hist: new Float32Array(52) }
+        ];
+
+        // خريطة الإضاءة الرمادية لحساب الحواف والبنية العالمية
+        const gray = new Float32Array(W * H);
+
+        for (let y = 0; y < H; y++) {
+          const zIdx = y < 24 ? 0 : (y < 62 ? 1 : 2);
+          const hist = zones[zIdx].hist;
+          for (let x = 0; x < W; x++) {
+            const p = (y * W + x) * 4;
+            const r = data[p], g = data[p + 1], b = data[p + 2];
+            gray[y * W + x] = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+
+            if (x >= xStart && x < xEnd) {
+              const [h, s, v] = rgbToHsv(r, g, b);
+              const hBin = Math.min(11, Math.floor(h * 12));
+              const sBin = Math.min(3, Math.floor(s * 4));
+              const vBin = Math.min(3, Math.floor(v * 4));
+              // ترجيح البكسلات المشبعة لونياً قليلاً للتمييز الواضح للملابس
+              const satWeight = s > 0.22 ? 1.25 : 0.75;
+              hist[hBin * 4 + sBin] += satWeight;
+              hist[48 + vBin] += 1.0;
+            }
+          }
+        }
+
+        // بنية الإضاءة والحواف العالمية (شبكة 4×6 = 24 خلية × [متوسط الإضاءة + قوة الحافة Sobel]) = 48 قيمة
+        const structVec = new Float32Array(48);
+        const cellW = 9;  // (42 - 6) / 4 = 9
+        const cellH = 16; // 96 / 6 = 16
+        for (let gy = 0; gy < 6; gy++) {
+          for (let gx = 0; gx < 4; gx++) {
+            let sumLum = 0, sumEdge = 0, cnt = 0;
+            const cy0 = gy * cellH + 1;
+            const cy1 = Math.min(H - 1, (gy + 1) * cellH);
+            const cx0 = xStart + gx * cellW;
+            const cx1 = Math.min(W - 1, cx0 + cellW);
+            for (let y = cy0; y < cy1; y++) {
+              for (let x = Math.max(1, cx0); x < cx1; x++) {
+                const idx = y * W + x;
+                sumLum += gray[idx];
+                const dx = gray[idx + 1] - gray[idx - 1];
+                const dy = gray[idx + W] - gray[idx - W];
+                sumEdge += Math.sqrt(dx * dx + dy * dy);
+                cnt++;
+              }
+            }
+            const cIdx = (gy * 4 + gx) * 2;
+            structVec[cIdx] = cnt ? sumLum / cnt : 0;
+            structVec[cIdx + 1] = cnt ? sumEdge / cnt : 0;
+          }
+        }
+
+        return {
+          upper: l2Normalize(zones[0].hist),
+          mid: l2Normalize(zones[1].hist),
+          lower: l2Normalize(zones[2].hist),
+          struct: l2Normalize(structVec)
+        };
+      }
+
+      // حساب التشابه الموزون (الجذع 0.50، السفلي 0.30، البنية/الحواف 0.20، العلوي 0.15)
+      function matchDescriptors(descA, descB) {
+        const sUpper = cosineSimilarity(descA.upper, descB.upper);
+        const sMid = cosineSimilarity(descA.mid, descB.mid);
+        const sLower = cosineSimilarity(descA.lower, descB.lower);
+        const sStruct = cosineSimilarity(descA.struct, descB.struct);
+        const totalWeight = 0.15 + 0.50 + 0.30 + 0.20;
+        const score = (0.15 * sUpper + 0.50 * sMid + 0.30 * sLower + 0.20 * sStruct) / totalWeight;
+        return Math.max(0, Math.min(1, score));
+      }
+
+      // بحث بصري احتياطي سريع متعدد المقاييس عند عدم رفع ملف ONNX
+      function fallbackSlidingWindowSearch(frameCanvas, targetDesc, simThreshold) {
+        const W = frameCanvas.width;
+        const H = frameCanvas.height;
+        const candidates = [];
+
+        // مقياسان مناسبان لنسبة أبعاد الشخص (1 : 2.15)
+        const scales = [
+          { bw: Math.round(W * 0.11), bh: Math.round(H * 0.40) },
+          { bw: Math.round(W * 0.15), bh: Math.round(H * 0.54) }
+        ];
+
+        for (const sc of scales) {
+          const stepX = Math.max(18, Math.round(sc.bw * 0.42));
+          const stepY = Math.max(20, Math.round(sc.bh * 0.25));
+          for (let y = Math.round(H * 0.12); y <= H - sc.bh; y += stepY) {
+            for (let x = 0; x <= W - sc.bw; x += stepX) {
+              const desc = extractReIDDescriptor(frameCanvas, x, y, sc.bw, sc.bh);
+              const sim = matchDescriptors(targetDesc, desc);
+              if (sim >= Math.max(0.55, simThreshold - 0.08)) {
+                candidates.push({
+                  x1: x, y1: y, x2: x + sc.bw, y2: y + sc.bh,
+                  confidence: sim,
+                  similarity: sim,
+                  label: 'person',
+                  isMatch: sim >= simThreshold
+                });
+              }
+            }
+          }
+        }
+        return applyNMS(candidates, 0.01, 0.35, 'similarity').slice(0, 5);
+      }
+
+      // ===================================================================
+      // معالجة صورة الهدف المرجعية + القص التلقائي بـ YOLO11n
+      // ===================================================================
+      async function prepareTargetDescriptor() {
+        if (!app.targetImage) return;
+        const img = app.targetImage;
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+
+        // عرض الصورة الأصلية في المعاينة
+        ui.targetOrigCanvas.width = w;
+        ui.targetOrigCanvas.height = h;
+        ui.targetOrigCanvas.getContext('2d').drawImage(img, 0, 0, w, h);
+
+        let cropBox = { x1: 0, y1: 0, x2: w, y2: h };
+        let usedAutoCrop = false;
+
+        if (app.session && ui.autoCropTargetChk.checked) {
+          try {
+            const { detections } = await detectPeopleWithYOLO(img, 0.20, 0.45);
+            if (detections.length > 0) {
+              // اختيار الشخص الأعلى ثقة
+              const top = detections[0];
+              cropBox = {
+                x1: Math.max(0, Math.floor(top.x1)),
+                y1: Math.max(0, Math.floor(top.y1)),
+                x2: Math.min(w, Math.ceil(top.x2)),
+                y2: Math.min(h, Math.ceil(top.y2))
+              };
+              usedAutoCrop = true;
+              // رسم مربع أخضر على معاينة الصورة الأصلية لتوضيح القص
+              const octx = ui.targetOrigCanvas.getContext('2d');
+              octx.strokeStyle = '#C59B27';
+              octx.lineWidth = Math.max(2, Math.round(Math.min(w, h) / 60));
+              octx.strokeRect(cropBox.x1, cropBox.y1, cropBox.x2 - cropBox.x1, cropBox.y2 - cropBox.y1);
+            }
+          } catch (e) {
+            console.warn('Auto-crop fallback:', e);
+          }
+        }
+
+        const cw = Math.max(1, cropBox.x2 - cropBox.x1);
+        const ch = Math.max(1, cropBox.y2 - cropBox.y1);
+        ui.targetCropCanvas.width = cw;
+        ui.targetCropCanvas.height = ch;
+        ui.targetCropCanvas.getContext('2d').drawImage(img, cropBox.x1, cropBox.y1, cw, ch, 0, 0, cw, ch);
+
+        app.targetCropCanvas = ui.targetCropCanvas;
+        app.targetDescriptor = extractReIDDescriptor(img, cropBox.x1, cropBox.y1, cw, ch);
+
+        ui.targetCropLabel.textContent = usedAutoCrop ? 'قص تلقائي بـ YOLO11n ✓' : 'منطقة المطابقة (كاملة)';
+        ui.targetMetaText.textContent = `${app.targetImageName} (${w}×${h})`;
+        ui.targetPreviewBox.classList.remove('hidden');
+        updateScanButtonState();
+      }
+
+      function loadTargetImageFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+          setToast(ui.videoStatusToast, 'الملف المختار ليس صورة صالحة.', 'error');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = async () => {
+            app.targetImage = img;
+            app.targetImageFile = file;
+            app.targetImageName = file.name || `target_${Date.now()}.png`;
+            await prepareTargetDescriptor();
+            setToast(ui.videoStatusToast, `تم تحميل صورة الهدف <strong>${app.targetImageName}</strong> وتجهيز البصمة البصرية للمطابقة.`, 'success');
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      bindDropzone(ui.targetDropzone, ui.targetFileInput, loadTargetImageFile);
+      ui.autoCropTargetChk.addEventListener('change', () => {
+        if (app.targetImage) prepareTargetDescriptor();
+      });
+
+      // ===================================================================
+      // تحميل فيديو المراقبة الحقيقي
+      // ===================================================================
+      function loadVideoFile(file) {
+        if (!file || !file.type.startsWith('video/')) {
+          setToast(ui.videoStatusToast, 'الملف المختار ليس فيديو صالحاً.', 'error');
+          return;
+        }
+        stopDemoPlayback();
+        if (app.videoUrl) URL.revokeObjectURL(app.videoUrl);
+
+        app.isDemoMode = false;
+        app.videoFile = file;
+        app.videoUrl = URL.createObjectURL(file);
+        app.frameResults = [];
+        app.matches = [];
+        app.activeFrameData = null;
+
+        ui.demoVideoCanvas.classList.add('hidden');
+        ui.cctvVideo.classList.remove('hidden');
+        ui.cctvVideo.src = app.videoUrl;
+        ui.cctvVideo.load();
+
+        ui.cctvVideo.onloadedmetadata = () => {
+          app.videoDuration = ui.cctvVideo.duration || 0;
+          app.videoWidth = ui.cctvVideo.videoWidth || 640;
+          app.videoHeight = ui.cctvVideo.videoHeight || 360;
+
+          ui.videoOverlayCanvas.width = app.videoWidth;
+          ui.videoOverlayCanvas.height = app.videoHeight;
+          clearOverlay();
+
+          ui.videoEmptyState.classList.add('hidden');
+          ui.mediaStageWrapper.classList.remove('hidden');
+          ui.playPauseBtn.disabled = false;
+          ui.exportFramePngBtn.disabled = false;
+
+          const info = `${file.name} • ${app.videoWidth}×${app.videoHeight} • ${formatTimeShort(app.videoDuration)}`;
+          ui.videoInfoPill.textContent = info;
+          ui.videoInfoPill.classList.remove('hidden');
+          ui.monitorTag.textContent = info;
+          ui.timelineMidLabel.textContent = formatTimeShort(app.videoDuration / 2);
+          ui.timelineEndLabel.textContent = formatTimeShort(app.videoDuration);
+          ui.currentTimeDisplay.textContent = `00:00.0 / ${formatTime(app.videoDuration)}`;
+
+          resetResultsUI();
+          updateScanButtonState();
+          setToast(ui.videoStatusToast, `تم تحميل فيديو المراقبة (<strong>${app.videoWidth}×${app.videoHeight}</strong>، المدة ${formatTimeShort(app.videoDuration)}). اضغط «بدء البحث في الفيديو».`, 'success');
+        };
+      }
+
+      bindDropzone(ui.videoDropzone, ui.videoFileInput, loadVideoFile);
+
+      // ===================================================================
+      // محرك العرض التجريبي التفاعلي (CCTV Moving Corridor + 4 Walking People)
+      // - شخص الهدف (جاكيت أحمر قرمزي + بنطال كحلي) يدخل 00:02–00:06 ويعود 00:09–00:13
+      // - 3 أشخاص آخرون بملابس مختلفة (أخضر تركوازي، رمادي فاتح، خردلي)
+      // - يعمل بدقة 100% على كل المتصفحات دون مشاكل ترميز فيديو!
+      // ===================================================================
+      function getDemoActorsAtTime(t) {
+        const actors = [];
+
+        // الشخص 0 (الهدف): جاكيت قرمزي مميز + بنطال كحلي داكن
+        // الظهور الأول: 00:02.0 -> 00:06.2 (من اليسار إلى اليمين)
+        if (t >= 2.0 && t <= 6.2) {
+          const p = (t - 2.0) / 4.2;
+          const cx = 110 + p * 740;
+          const depth = 0.85 + Math.sin(p * Math.PI) * 0.25;
+          const bh = 210 * depth;
+          const bw = 82 * depth;
+          const y2 = 455 + Math.sin(p * Math.PI) * 28;
+          actors.push({
+            id: 'target', cx, y1: y2 - bh, y2, bw, bh, phase: t * 6.5,
+            jacket: '#C81E2B', accent: '#F8FAFC', pants: '#0F2744', skin: '#E2B89B', hair: '#1E293B'
+          });
+        }
+        // الظهور الثاني للهدف: 00:09.0 -> 00:13.2 (من اليمين إلى اليسار)
+        if (t >= 9.0 && t <= 13.2) {
+          const p = (t - 9.0) / 4.2;
+          const cx = 850 - p * 740;
+          const depth = 0.82 + Math.sin(p * Math.PI) * 0.22;
+          const bh = 205 * depth;
+          const bw = 80 * depth;
+          const y2 = 448 + Math.sin(p * Math.PI) * 24;
+          actors.push({
+            id: 'target', cx, y1: y2 - bh, y2, bw, bh, phase: t * 6.8,
+            jacket: '#C81E2B', accent: '#F8FAFC', pants: '#0F2744', skin: '#E2B89B', hair: '#1E293B'
+          });
+        }
+
+        // الشخص 1 (عابر): معطف أخضر تركوازي + بنطال بيج (00:00 -> 00:08.5)
+        if (t >= 0.0 && t <= 8.5) {
+          const p = t / 8.5;
+          const cx = 860 - p * 760;
+          const depth = 0.72 + Math.sin(p * Math.PI) * 0.14;
+          const bh = 185 * depth, bw = 72 * depth, y2 = 408;
+          actors.push({
+            id: 'other1', cx, y1: y2 - bh, y2, bw, bh, phase: t * 5.4,
+            jacket: '#0D7A5F', accent: '#D1FAE5', pants: '#B8A37C', skin: '#D8A988', hair: '#334155'
+          });
+        }
+
+        // الشخص 2 (عابر): بدلة رمادية فاتحة + بنطال فحمي (00:03.8 -> 00:14.8)
+        if (t >= 3.8 && t <= 14.8) {
+          const p = (t - 3.8) / 11.0;
+          const cx = 120 + p * 730;
+          const depth = 0.68 + Math.sin(p * Math.PI) * 0.12;
+          const bh = 175 * depth, bw = 68 * depth, y2 = 388;
+          actors.push({
+            id: 'other2', cx, y1: y2 - bh, y2, bw, bh, phase: t * 4.8,
+            jacket: '#94A3B8', accent: '#E2E8F0', pants: '#334155', skin: '#E6C2A5', hair: '#475569'
+          });
+        }
+
+        // الشخص 3 (عابر): جاكيت خردلي ذهبي + بنطال بني (00:07.0 -> 00:15.0)
+        if (t >= 7.0 && t <= 15.0) {
+          const p = (t - 7.0) / 8.0;
+          const cx = 200 + p * 640;
+          const depth = 0.78 + Math.sin(p * Math.PI) * 0.15;
+          const bh = 195 * depth, bw = 76 * depth, y2 = 428;
+          actors.push({
+            id: 'other3', cx, y1: y2 - bh, y2, bw, bh, phase: t * 5.8,
+            jacket: '#CA8A04', accent: '#FEF3C7', pants: '#5C4033', skin: '#CFA07E', hair: '#1F2937'
+          });
+        }
+
+        // ترتيب حسب العمق (y2) لرسم واقعي
+        actors.sort((a, b) => a.y2 - b.y2);
+        return actors;
+      }
+
+      function drawStylizedPerson(ctx, a) {
+        const { cx, y1, y2, bw, bh, phase, jacket, accent, pants, skin, hair } = a;
+        const swing = Math.sin(phase) * (bw * 0.11);
+
+        // ظل أرضي
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(cx, y2 - 2, bw * 0.42, Math.max(4, bh * 0.03), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // الساقان المتحركتان
+        const legTop = y1 + bh * 0.56;
+        const legH = bh * 0.42;
+        const legW = bw * 0.20;
+        ctx.fillStyle = pants;
+        ctx.fillRect(cx - bw * 0.22 + swing * 0.6, legTop, legW, legH);
+        ctx.fillRect(cx + bw * 0.03 - swing * 0.6, legTop, legW, legH);
+
+        // الحذاء
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(cx - bw * 0.23 + swing * 0.6, y2 - bh * 0.05, legW + 3, bh * 0.05);
+        ctx.fillRect(cx + bw * 0.02 - swing * 0.6, y2 - bh * 0.05, legW + 3, bh * 0.05);
+
+        // الذراعان
+        ctx.fillStyle = jacket;
+        const torsoTop = y1 + bh * 0.21;
+        const torsoH = bh * 0.37;
+        ctx.fillRect(cx - bw * 0.39 - swing * 0.4, torsoTop + 3, bw * 0.13, torsoH * 0.85);
+        ctx.fillRect(cx + bw * 0.26 + swing * 0.4, torsoTop + 3, bw * 0.13, torsoH * 0.85);
+
+        // الجذع / السترة
+        ctx.fillStyle = jacket;
+        ctx.fillRect(cx - bw * 0.28, torsoTop, bw * 0.56, torsoH);
+
+        // شريط ياقة/قميص مميز
+        ctx.fillStyle = accent;
+        ctx.fillRect(cx - bw * 0.07, torsoTop, bw * 0.14, torsoH * 0.42);
+
+        // الرأس والشعر
+        const headR = bw * 0.17;
+        const headY = y1 + bh * 0.12;
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = hair;
+        ctx.beginPath();
+        ctx.arc(cx, headY - headR * 0.22, headR * 0.96, Math.PI, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function renderDemoFrame(ctx, W, H, t) {
+        // خلفية ممر كاميرا مراقبة مؤسسي
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, '#16202E');
+        sky.addColorStop(0.45, '#243244');
+        sky.addColorStop(0.46, '#1B2532');
+        sky.addColorStop(1, '#10161F');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        // خطوط المنظور الهندسي للممر
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.18)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 495); ctx.lineTo(340, 240); ctx.lineTo(620, 240); ctx.lineTo(960, 495);
+        ctx.moveTo(0, 50);  ctx.lineTo(340, 165); ctx.lineTo(620, 165); ctx.lineTo(960, 50);
+        ctx.moveTo(340, 165); ctx.lineTo(340, 240);
+        ctx.moveTo(620, 165); ctx.lineTo(620, 240);
+        ctx.stroke();
+
+        // بلاط أرضية الممر
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+        ctx.lineWidth = 1;
+        for (let i = 1; i <= 5; i++) {
+          const y = 240 + (i * i) * 9.5;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+        }
+
+        // إضاءة السقف
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.72)';
+        ctx.fillRect(430, 108, 100, 9);
+        ctx.fillRect(452, 146, 56, 6);
+
+        // رسم الأشخاص المتحركين
+        const actors = getDemoActorsAtTime(t);
+        const gtBoxes = [];
+        for (const a of actors) {
+          drawStylizedPerson(ctx, a);
+          gtBoxes.push({
+            x1: Math.max(0, a.cx - a.bw * 0.45),
+            y1: Math.max(0, a.y1),
+            x2: Math.min(W, a.cx + a.bw * 0.45),
+            y2: Math.min(H, a.y2),
+            confidence: a.id === 'target' ? 0.94 : 0.89,
+            label: 'person'
+          });
+        }
+
+        // خطوط مسح خفيفة لكاميرا المراقبة
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.018)';
+        for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1);
+
+        // شريط OSD الرسمي للكاميرا
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+        ctx.fillRect(16, 14, 388, 32);
+        ctx.fillStyle = '#DC2626';
+        ctx.beginPath();
+        ctx.arc(32, 30, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '600 14px Consolas, monospace';
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.fillText(`CAM-04 CORRIDOR | REC  ${formatTime(t)} [DEMO]`, 46, 30);
+
+        return gtBoxes;
+      }
+
+      function generateDemoTargetCanvas() {
+        const c = document.createElement('canvas');
+        c.width = 160;
+        c.height = 240;
+        const ctx = c.getContext('2d');
+        // خلفية مختلفة قليلاً لمحاكاة صورة مرجعية من كاميرا أخرى
+        const bg = ctx.createLinearGradient(0, 0, 0, 240);
+        bg.addColorStop(0, '#273447');
+        bg.addColorStop(1, '#1A2433');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 160, 240);
+
+        drawStylizedPerson(ctx, {
+          cx: 80, y1: 18, y2: 226, bw: 92, bh: 208, phase: 0.25,
+          jacket: '#C81E2B', accent: '#F8FAFC', pants: '#0F2744', skin: '#E2B89B', hair: '#1E293B'
+        });
+        return c;
+      }
+
+      function stopDemoPlayback() {
+        app.demoPlaying = false;
+        if (app.demoRafId) {
+          cancelAnimationFrame(app.demoRafId);
+          app.demoRafId = null;
+        }
+        ui.playPauseText.textContent = 'تشغيل ▶';
+      }
+
+      function demoPlaybackLoop(now) {
+        if (!app.demoPlaying || !app.isDemoMode) return;
+        const dt = Math.min(0.1, (now - app.demoLastTick) / 1000);
+        app.demoLastTick = now;
+        app.demoCurrentTime += dt;
+        if (app.demoCurrentTime >= app.demoDuration) {
+          app.demoCurrentTime = 0;
+        }
+        renderDemoAt(app.demoCurrentTime);
+        app.demoRafId = requestAnimationFrame(demoPlaybackLoop);
+      }
+
+      function renderDemoAt(t) {
+        const ctx = ui.demoVideoCanvas.getContext('2d');
+        renderDemoFrame(ctx, 960, 540, t);
+        updatePlayheadUI(t);
+        renderOverlayForTimestamp(t);
+      }
+
+      // ===================================================================
+      // تشغيل العرض التجريبي التفاعلي بالكامل (فيديو + صورة هدف + مسح فعلي)
+      // ===================================================================
+      async function launchInteractiveDemo() {
+        if (app.scanning) return;
+        stopDemoPlayback();
+
+        // 1. توليد صورة الهدف المرجعية واستخراج البصمة البصرية الحقيقية
+        const targetCanvas = generateDemoTargetCanvas();
+        app.targetImage = targetCanvas;
+        app.targetImageFile = null;
+        app.targetImageName = 'demo_target_person.png';
+        await prepareTargetDescriptor();
+
+        // 2. تجهيز مسرح الفيديو التجريبي 15 ثانية (960×540)
+        app.isDemoMode = true;
+        app.videoFile = null;
+        app.videoDuration = app.demoDuration;
+        app.videoWidth = 960;
+        app.videoHeight = 540;
+        app.demoCurrentTime = 0;
+
+        ui.cctvVideo.classList.add('hidden');
+        ui.demoVideoCanvas.classList.remove('hidden');
+        ui.videoEmptyState.classList.add('hidden');
+        ui.mediaStageWrapper.classList.remove('hidden');
+        ui.videoOverlayCanvas.width = 960;
+        ui.videoOverlayCanvas.height = 540;
+
+        ui.videoInfoPill.textContent = 'مشهد CCTV تجريبي • 960×540 • 00:15';
+        ui.videoInfoPill.classList.remove('hidden');
+        ui.monitorTag.textContent = 'CAM-04 CORRIDOR (DEMO) • 960×540 • 00:15';
+        ui.timelineMidLabel.textContent = '00:07';
+        ui.timelineEndLabel.textContent = '00:15';
+        ui.playPauseBtn.disabled = false;
+        ui.exportFramePngBtn.disabled = false;
+
+        renderDemoAt(0);
+        updateScanButtonState();
+
+        // 3. تشغيل الفحص الحقيقي مباشرة على المشهد التجريبي
+        setToast(ui.videoStatusToast, 'تم توليد <strong>فيديو المراقبة التجريبي + صورة الهدف</strong>. جارٍ تنفيذ الفحص والمطابقة البصرية الفعلية...', 'info');
+        await runVideoSearch();
+      }
+
+      ui.launchDemoBtn.addEventListener('click', launchInteractiveDemo);
+      ui.emptyLaunchDemoBtn.addEventListener('click', launchInteractiveDemo);
+
+      // ===================================================================
+      // محرك البحث ذو المرحلتين في الفيديو (Two-Stage Video Search Engine)
+      // ===================================================================
+      function seekVideoSafe(video, targetTime) {
+        return new Promise((resolve) => {
+          const clamped = Math.max(0, Math.min(video.duration - 0.02, targetTime));
+          if (Math.abs(video.currentTime - clamped) < 0.01 && video.readyState >= 2) {
+            requestAnimationFrame(() => resolve());
+            return;
+          }
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            video.removeEventListener('seeked', finish);
+            resolve();
+          };
+          video.addEventListener('seeked', finish, { once: true });
+          video.currentTime = clamped;
+          setTimeout(finish, 1800);
+        });
+      }
+
+      function createSnapshotDataUrl(sourceCanvas, box) {
+        const pad = 6;
+        const sx = Math.max(0, Math.floor(box.x1 - pad));
+        const sy = Math.max(0, Math.floor(box.y1 - pad));
+        const sw = Math.min(sourceCanvas.width - sx, Math.ceil(box.x2 - box.x1 + pad * 2));
+        const sh = Math.min(sourceCanvas.height - sy, Math.ceil(box.y2 - box.y1 + pad * 2));
+        const thumb = document.createElement('canvas');
+        const maxH = 120;
+        const scale = Math.min(1, maxH / Math.max(1, sh));
+        thumb.width = Math.max(24, Math.round(sw * scale));
+        thumb.height = Math.max(36, Math.round(sh * scale));
+        thumb.getContext('2d').drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, thumb.width, thumb.height);
+        return thumb.toDataURL('image/jpeg', 0.84);
+      }
+
+      async function runVideoSearchViaAPI() {
+        const endpoint = ui.videoApiUrl.value.trim();
+        if (!endpoint) {
+          setToast(ui.videoStatusToast, 'يرجى إدخال رابط خادم FastAPI الصحيح.', 'error');
+          return;
+        }
+        if (!app.videoFile || !app.targetImageFile) {
+          setToast(ui.videoStatusToast, 'وضع خادم FastAPI يتطلب رفع ملف فيديو حقيقي وملف صورة هدف حقيقي.', 'warn');
+          return;
+        }
+
+        app.scanning = true;
+        updateScanButtonState();
+        ui.scanProgressBar.style.width = '35%';
+        ui.scanProgressText.textContent = 'API...';
+        setToast(ui.videoStatusToast, `جارٍ إرسال صورة الهدف والفيديو إلى <span class="font-mono">${endpoint}</span>...`, 'info');
+
+        try {
+          const fd = new FormData();
+          fd.append('target_image', app.targetImageFile, app.targetImageName);
+          fd.append('video', app.videoFile, app.videoFile.name);
+          fd.append('conf', ui.vidConfSlider.value);
+          fd.append('sim_threshold', ui.simSlider.value);
+          fd.append('fps', ui.scanFpsSelect.value);
+
+          const resp = await fetch(endpoint, { method: 'POST', body: fd });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const data = await resp.json();
+
+          app.frameResults = [];
+          app.matches = (data.matches || []).map((m, idx) => {
+            const [x1, y1, x2, y2] = m.bbox || [0, 0, 0, 0];
+            app.frameResults.push({
+              timestamp: m.timestamp,
+              frameIndex: m.frame_index ?? idx,
+              detections: [{ x1, y1, x2, y2, confidence: m.confidence, similarity: m.similarity, label: 'person', isMatch: true }]
+            });
+            return {
+              id: idx + 1,
+              timestamp: m.timestamp,
+              frameIndex: m.frame_index ?? idx,
+              similarity: m.similarity,
+              confidence: m.confidence,
+              x1, y1, x2, y2,
+              snapshot: m.snapshot || ''
+            };
+          });
+
+          ui.scanProgressBar.style.width = '100%';
+          ui.scanProgressText.textContent = '100%';
+          ui.kpiVidFrames.textContent = `${data.scanned_frames || app.matches.length}`;
+          ui.kpiVidSpeed.textContent = `${data.elapsed_ms || 0} ms`;
+          renderAllMatchOutputs();
+          setToast(ui.videoStatusToast, `اكتمل البحث عبر خادم FastAPI Re-ID: تم العثور على <strong>${app.matches.length}</strong> تطابق.`, 'success');
+        } catch (err) {
+          setToast(ui.videoStatusToast, `تعذر الاتصال بخادم FastAPI: <strong>${err.message}</strong>. تحقق من تشغيل الخادم وتفعيل CORS.`, 'error');
+        } finally {
+          app.scanning = false;
+          updateScanButtonState();
+        }
+      }
+
+      async function runVideoSearch() {
+        if (!app.targetDescriptor) {
+          setToast(ui.videoStatusToast, 'يرجى رفع صورة الهدف المرجعية أولاً.', 'error');
+          return;
+        }
+        if (app.videoEngineMode === 'api' && !app.isDemoMode) {
+          await runVideoSearchViaAPI();
+          return;
+        }
+
+        stopDemoPlayback();
+        if (!app.isDemoMode) ui.cctvVideo.pause();
+
+        const confThresh = parseFloat(ui.vidConfSlider.value);
+        const simThresh = parseFloat(ui.simSlider.value);
+        const scanFps = parseFloat(ui.scanFpsSelect.value);
+        const duration = app.isDemoMode ? app.demoDuration : app.videoDuration;
+        if (!duration || duration <= 0) return;
+
+        const step = 1 / scanFps;
+        const timestamps = [];
+        for (let t = 0; t <= duration - 0.01; t += step) {
+          timestamps.push(Number(t.toFixed(2)));
+        }
+        if (!timestamps.length) timestamps.push(0);
+
+        app.scanning = true;
+        app.cancelScan = false;
+        app.frameResults = [];
+        app.matches = [];
+        resetResultsUI();
+        updateScanButtonState();
+
+        const usingYOLO = Boolean(app.session);
+        if (!usingYOLO && !app.isDemoMode) {
+          setToast(ui.videoStatusToast, 'جارٍ الفحص عبر <strong>البحث البصري الاحتياطي</strong> (نوصي برفع <span class="font-mono">EXP001_best_final.onnx</span> لدقة كشف أعلى للأشخاص).', 'warn');
+        } else {
+          setToast(ui.videoStatusToast, `جارٍ فحص <strong>${timestamps.length}</strong> إطار بمعدل ${scanFps} FPS ومطابقة البصمة البصرية للهدف...`, 'info');
+        }
+
+        // لوحة عمل مخفية لالتقاط إطارات الفيديو
+        const grabCanvas = document.createElement('canvas');
+        grabCanvas.width = app.videoWidth;
+        grabCanvas.height = app.videoHeight;
+        const grabCtx = grabCanvas.getContext('2d', { willReadFrequently: true });
+
+        let totalMs = 0;
+        let peakSim = 0;
+        let matchSeq = 0;
+
+        for (let idx = 0; idx < timestamps.length; idx++) {
+          if (app.cancelScan) break;
+
+          const t = timestamps[idx];
+          const t0 = performance.now();
+          let personBoxes = [];
+
+          if (app.isDemoMode) {
+            // رسم الإطار التجريبي على لوحة العرض والالتقاط معاً
+            const demoCtx = ui.demoVideoCanvas.getContext('2d');
+            const gtBoxes = renderDemoFrame(demoCtx, 960, 540, t);
+            grabCtx.drawImage(ui.demoVideoCanvas, 0, 0);
+            app.demoCurrentTime = t;
+
+            // إذا كان ONNX محملاً يمكنه تشغيل YOLO، أو استخدام صناديق المشهد المولد للمطابقة البصرية الحقيقية
+            if (usingYOLO) {
+              try {
+                const yRes = await detectPeopleWithYOLO(grabCanvas, confThresh, 0.45);
+                personBoxes = yRes.detections.length ? yRes.detections : gtBoxes;
+              } catch (_) {
+                personBoxes = gtBoxes;
+              }
+            } else {
+              personBoxes = gtBoxes;
+            }
+          } else {
+            await seekVideoSafe(ui.cctvVideo, t);
+            grabCtx.drawImage(ui.cctvVideo, 0, 0, grabCanvas.width, grabCanvas.height);
+
+            if (usingYOLO) {
+              const yRes = await detectPeopleWithYOLO(grabCanvas, confThresh, 0.45);
+              personBoxes = yRes.detections;
+            } else {
+              personBoxes = fallbackSlidingWindowSearch(grabCanvas, app.targetDescriptor, simThresh);
+            }
+          }
+
+          // المرحلة 2: مطابقة المظهر البصري متعدد الشرائح لكل شخص مكتشف
+          const evaluated = [];
+          for (const b of personBoxes) {
+            const bw = Math.max(1, b.x2 - b.x1);
+            const bh = Math.max(1, b.y2 - b.y1);
+            const desc = extractReIDDescriptor(grabCanvas, b.x1, b.y1, bw, bh);
+            const sim = matchDescriptors(app.targetDescriptor, desc);
+            const isMatch = sim >= simThresh;
+            if (sim > peakSim) peakSim = sim;
+
+            const det = {
+              x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2,
+              confidence: b.confidence,
+              similarity: sim,
+              label: 'person',
+              isMatch
+            };
+            evaluated.push(det);
+
+            if (isMatch) {
+              matchSeq++;
+              const snap = createSnapshotDataUrl(grabCanvas, det);
+              app.matches.push({
+                id: matchSeq,
+                timestamp: t,
+                frameIndex: idx,
+                similarity: sim,
+                confidence: det.confidence,
+                x1: det.x1, y1: det.y1, x2: det.x2, y2: det.y2,
+                snapshot: snap
+              });
+            }
+          }
+
+          const frameRec = { timestamp: t, frameIndex: idx, detections: evaluated };
+          app.frameResults.push(frameRec);
+          app.activeFrameData = frameRec;
+
+          const frameMs = performance.now() - t0;
+          totalMs += frameMs;
+          const pct = Math.round(((idx + 1) / timestamps.length) * 100);
+
+          // تحديث فوري للواجهة والصناديق والخط الزمني
+          drawVideoOverlay(evaluated);
+          updatePlayheadUI(t);
+          ui.scanProgressBar.style.width = `${pct}%`;
+          ui.scanProgressText.textContent = `${pct}% (${formatTimeShort(t)})`;
+          ui.kpiVidMatches.textContent = String(app.matches.length);
+          ui.kpiVidPeakSim.textContent = peakSim > 0 ? `${(peakSim * 100).toFixed(1)}%` : '—';
+          ui.kpiVidFrames.textContent = `${idx + 1} / ${timestamps.length}`;
+          ui.kpiVidSpeed.textContent = `${(totalMs / (idx + 1)).toFixed(0)} ms • ${pct}%`;
+
+          renderTimelineMarkers();
+
+          // منح المتصفح نفساً لتحديث الرسوم بسلاسة
+          await new Promise((r) => setTimeout(r, app.isDemoMode ? 28 : 8));
+        }
+
+        app.scanning = false;
+        updateScanButtonState();
+        renderAllMatchOutputs();
+
+        if (app.cancelScan) {
+          setToast(ui.videoStatusToast, `تم إيقاف الفحص يدوياً بعد معالجة ${app.frameResults.length} إطار — رُصد <strong>${app.matches.length}</strong> تطابق حتى لحظة التوقف.`, 'warn');
+        } else if (app.matches.length > 0) {
+          // القفز لأول لحظة ظهور للهدف لعرضها فوراً
+          await jumpToTimestamp(app.matches[0].timestamp);
+          setToast(ui.videoStatusToast, `اكتمل الفحص بنجاح! تم رصد الهدف <strong>${app.matches.length}</strong> مرة (أعلى تطابق <strong>${(peakSim * 100).toFixed(1)}%</strong>). اضغط على أي علامة بالخط الزمني للمعاينة.`, 'success');
+        } else {
+          setToast(ui.videoStatusToast, `اكتمل الفحص ولم يتم العثور على تطابق أعلى من ${Math.round(simThresh * 100)}%. جرّب خفض عتبة التطابق أو التحقق من وضوح صورة الهدف.`, 'warn');
+        }
+      }
+
+      ui.startScanBtn.addEventListener('click', runVideoSearch);
+      ui.stopScanBtn.addEventListener('click', () => { app.cancelScan = true; });
+
+      // ===================================================================
+      // رسم طبقة الصناديق والخط الزمني واللقطات والجدول
+      // ===================================================================
+      function clearOverlay() {
+        const ctx = ui.videoOverlayCanvas.getContext('2d');
+        ctx.clearRect(0, 0, ui.videoOverlayCanvas.width, ui.videoOverlayCanvas.height);
+      }
+
+      function drawVideoOverlay(detections) {
+        const canvas = ui.videoOverlayCanvas;
+        const ctx = canvas.getContext('2d');
+        const W = canvas.width;
+        const H = canvas.height;
+        ctx.clearRect(0, 0, W, H);
+        if (!detections || !detections.length) return;
+
+        const baseLw = Math.max(2, Math.round(Math.min(W, H) / 240));
+        const fontSize = Math.max(13, Math.round(Math.min(W, H) / 36));
+
+        // رسم الأشخاص العاديين أولاً ثم المطابقين للهدف فوقهم
+        const ordered = [...detections].sort((a, b) => Number(a.isMatch) - Number(b.isMatch));
+
+        for (const d of ordered) {
+          const bw = d.x2 - d.x1;
+          const bh = d.y2 - d.y1;
+
+          if (d.isMatch) {
+            // تطابق مؤكد للهدف: ذهبي/قرمزي بارز
+            ctx.fillStyle = 'rgba(220, 38, 38, 0.18)';
+            ctx.fillRect(d.x1, d.y1, bw, bh);
+
+            ctx.strokeStyle = '#D97706';
+            ctx.lineWidth = baseLw * 2.1;
+            ctx.strokeRect(d.x1, d.y1, bw, bh);
+
+            ctx.strokeStyle = '#DC2626';
+            ctx.lineWidth = baseLw * 1.1;
+            ctx.strokeRect(d.x1 + 2, d.y1 + 2, Math.max(1, bw - 4), Math.max(1, bh - 4));
+
+            // زوايا ذهبية
+            const cLen = Math.max(10, Math.min(24, bw * 0.25, bh * 0.25));
+            ctx.strokeStyle = '#FACC15';
+            ctx.lineWidth = baseLw * 2;
+            ctx.beginPath();
+            ctx.moveTo(d.x1, d.y1 + cLen); ctx.lineTo(d.x1, d.y1); ctx.lineTo(d.x1 + cLen, d.y1);
+            ctx.moveTo(d.x2 - cLen, d.y1); ctx.lineTo(d.x2, d.y1); ctx.lineTo(d.x2, d.y1 + cLen);
+            ctx.moveTo(d.x1, d.y2 - cLen); ctx.lineTo(d.x1, d.y2); ctx.lineTo(d.x1 + cLen, d.y2);
+            ctx.moveTo(d.x2 - cLen, d.y2); ctx.lineTo(d.x2, d.y2); ctx.lineTo(d.x2, d.y2 - cLen);
+            ctx.stroke();
+
+            const badge = `★ مطابق للهدف ${Math.round(d.similarity * 100)}%`;
+            ctx.font = `700 ${fontSize}px "IBM Plex Sans Arabic", "Segoe UI", sans-serif`;
+            const tw = ctx.measureText(badge).width;
+            const padX = 9, tagH = fontSize + 10, tagW = tw + padX * 2;
+            const tx = Math.max(0, Math.min(d.x1, W - tagW));
+            const ty = d.y1 - tagH - 3 >= 0 ? d.y1 - tagH - 3 : d.y1 + 3;
+
+            ctx.fillStyle = '#B91C1C';
+            ctx.fillRect(tx, ty, tagW, tagH);
+            ctx.strokeStyle = '#FACC15';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(tx, ty, tagW, tagH);
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+            ctx.fillText(badge, tx + padX, ty + tagH / 2 + 1);
+          } else {
+            // أشخاص آخرون: أخضر زمردي هادئ (#0D7A5F)
+            ctx.fillStyle = 'rgba(13, 122, 95, 0.08)';
+            ctx.fillRect(d.x1, d.y1, bw, bh);
+
+            ctx.strokeStyle = '#0D7A5F';
+            ctx.lineWidth = baseLw;
+            ctx.strokeRect(d.x1, d.y1, bw, bh);
+
+            const badge = `person ${Math.round(d.confidence * 100)}%`;
+            ctx.font = `600 ${Math.max(11, fontSize - 2)}px "IBM Plex Sans Arabic", sans-serif`;
+            const tw = ctx.measureText(badge).width;
+            const padX = 6, tagH = fontSize + 5, tagW = tw + padX * 2;
+            const tx = Math.max(0, Math.min(d.x1, W - tagW));
+            const ty = d.y1 - tagH - 2 >= 0 ? d.y1 - tagH - 2 : d.y1 + 2;
+
+            ctx.fillStyle = 'rgba(13, 122, 95, 0.90)';
+            ctx.fillRect(tx, ty, tagW, tagH);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+            ctx.fillText(badge, tx + padX, ty + tagH / 2 + 0.5);
+          }
+        }
+      }
+
+      function renderOverlayForTimestamp(t) {
+        if (!app.frameResults.length) {
+          clearOverlay();
+          return;
+        }
+        // إيجاد أقرب إطار مفحوص للطابع الزمني الحالي
+        let nearest = null, minDiff = Infinity;
+        for (const f of app.frameResults) {
+          const diff = Math.abs(f.timestamp - t);
+          if (diff < minDiff) { minDiff = diff; nearest = f; }
+        }
+        const maxGap = Math.max(0.75, 1.2 / parseFloat(ui.scanFpsSelect.value));
+        if (nearest && minDiff <= maxGap) {
+          app.activeFrameData = nearest;
+          drawVideoOverlay(nearest.detections);
+        } else {
+          clearOverlay();
+        }
+      }
+
+      function updatePlayheadUI(t) {
+        const dur = app.isDemoMode ? app.demoDuration : app.videoDuration;
+        const pct = dur > 0 ? Math.max(0, Math.min(100, (t / dur) * 100)) : 0;
+        ui.timelinePlayhead.style.left = `${pct}%`;
+        ui.currentTimeDisplay.textContent = `${formatTime(t)} / ${formatTime(dur)}`;
+      }
+
+      function renderTimelineMarkers() {
+        const dur = app.isDemoMode ? app.demoDuration : app.videoDuration;
+        if (!dur) return;
+        const frag = document.createDocumentFragment();
+
+        for (const fr of app.frameResults) {
+          const pct = Math.max(0, Math.min(99.2, (fr.timestamp / dur) * 100));
+          const hasMatch = fr.detections.some((d) => d.isMatch);
+          const hasPerson = fr.detections.length > 0;
+          if (!hasPerson) continue;
+
+          const marker = document.createElement('button');
+          marker.type = 'button';
+          marker.style.left = `${pct}%`;
+          if (hasMatch) {
+            const best = Math.max(...fr.detections.filter((d) => d.isMatch).map((d) => d.similarity));
+            marker.className = 'absolute top-1 bottom-1 w-2.5 -translate-x-1/2 rounded-[3px] bg-[#B91C1C] hover:bg-[#991B1B] border border-[#FACC15] shadow-sm transition-transform hover:scale-125 cursor-pointer z-20';
+            marker.title = `★ ظهور الهدف عند ${formatTime(fr.timestamp)} — تطابق ${Math.round(best * 100)}%`;
+          } else {
+            marker.className = 'absolute bottom-1 h-2.5 w-1.5 -translate-x-1/2 rounded-sm bg-[#0D7A5F]/65 hover:bg-[#0D7A5F] cursor-pointer z-10';
+            marker.title = `شخص آخر عند ${formatTime(fr.timestamp)}`;
+          }
+          marker.addEventListener('click', (e) => {
+            e.stopPropagation();
+            jumpToTimestamp(fr.timestamp);
+          });
+          frag.appendChild(marker);
+        }
+        ui.timelineMarkersLayer.innerHTML = '';
+        ui.timelineMarkersLayer.appendChild(frag);
+      }
+
+      async function jumpToTimestamp(t) {
+        stopDemoPlayback();
+        if (app.isDemoMode) {
+          app.demoCurrentTime = Math.max(0, Math.min(app.demoDuration, t));
+          renderDemoAt(app.demoCurrentTime);
+        } else if (app.videoDuration > 0) {
+          ui.cctvVideo.pause();
+          ui.playPauseText.textContent = 'تشغيل ▶';
+          await seekVideoSafe(ui.cctvVideo, t);
+          updatePlayheadUI(ui.cctvVideo.currentTime);
+          renderOverlayForTimestamp(ui.cctvVideo.currentTime);
+        }
+      }
+
+      ui.timelineTrack.addEventListener('click', (e) => {
+        const dur = app.isDemoMode ? app.demoDuration : app.videoDuration;
+        if (!dur) return;
+        const rect = ui.timelineTrack.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        jumpToTimestamp(ratio * dur);
+      });
+
+      // زر التشغيل والإيقاف المؤقت للفيديو أو العرض التجريبي
+      ui.playPauseBtn.addEventListener('click', () => {
+        if (app.scanning) return;
+        if (app.isDemoMode) {
+          if (app.demoPlaying) {
+            stopDemoPlayback();
+          } else {
+            app.demoPlaying = true;
+            app.demoLastTick = performance.now();
+            ui.playPauseText.textContent = 'إيقاف مؤقت ❚❚';
+            app.demoRafId = requestAnimationFrame(demoPlaybackLoop);
+          }
+        } else if (app.videoDuration > 0) {
+          if (ui.cctvVideo.paused) {
+            ui.cctvVideo.play();
+            ui.playPauseText.textContent = 'إيقاف مؤقت ❚❚';
+          } else {
+            ui.cctvVideo.pause();
+            ui.playPauseText.textContent = 'تشغيل ▶';
+          }
+        }
+      });
+
+      ui.cctvVideo.addEventListener('timeupdate', () => {
+        if (!app.scanning && !app.isDemoMode) {
+          updatePlayheadUI(ui.cctvVideo.currentTime);
+          renderOverlayForTimestamp(ui.cctvVideo.currentTime);
+        }
+      });
+      ui.cctvVideo.addEventListener('ended', () => {
+        ui.playPauseText.textContent = 'تشغيل ▶';
+      });
+
+      function resetResultsUI() {
+        ui.kpiVidMatches.textContent = '0';
+        ui.kpiVidPeakSim.textContent = '—';
+        ui.kpiVidFrames.textContent = '0 / 0';
+        ui.kpiVidSpeed.textContent = '—';
+        ui.scanProgressBar.style.width = '0%';
+        ui.scanProgressText.textContent = '0% (00:00)';
+        ui.timelineMarkersLayer.innerHTML = '';
+        ui.matchesCountBadge.textContent = '0 تطابق';
+        ui.snapshotStripWrap.classList.add('hidden');
+        ui.snapshotStrip.innerHTML = '';
+        ui.exportReportJsonBtn.disabled = true;
+        ui.exportTimelineCsvBtn.disabled = true;
+        ui.matchesTbody.innerHTML = '<tr><td colspan="6" class="py-8 px-4 text-center text-[#64748B]">لا توجد مطابقات معروضة حالياً.</td></tr>';
+      }
+
+      function renderAllMatchOutputs() {
+        renderTimelineMarkers();
+        const ms = app.matches;
+        ui.matchesCountBadge.textContent = `${ms.length} تطابق`;
+        ui.exportReportJsonBtn.disabled = app.frameResults.length === 0;
+        ui.exportTimelineCsvBtn.disabled = ms.length === 0;
+
+        if (!ms.length) {
+          ui.snapshotStripWrap.classList.add('hidden');
+          ui.matchesTbody.innerHTML = '<tr><td colspan="6" class="py-8 px-4 text-center text-[#64748B]">لم يتم العثور على مطابقات تتجاوز العتبة المحددة.</td></tr>';
+          return;
+        }
+
+        // 1. شريط اللقطات المقصوصة
+        ui.snapshotStripWrap.classList.remove('hidden');
+        ui.snapshotStrip.innerHTML = ms.map((m) => `
+          <button type="button" data-seek="${m.timestamp}"
+            class="snap-card shrink-0 w-28 rounded-[8px] bg-white border border-[#DCE3EC] hover:border-[#B91C1C] overflow-hidden text-right shadow-sm transition-all cursor-pointer">
+            <div class="h-24 bg-[#141B24] flex items-center justify-center overflow-hidden">
+              ${m.snapshot ? `<img src="${m.snapshot}" alt="لقطة مطابقة" class="max-h-full max-w-full object-contain" />` : '<span class="text-[10px] text-slate-400">لقطة</span>'}
+            </div>
+            <div class="p-1.5">
+              <div class="flex items-center justify-between text-[10px] font-mono">
+                <span class="font-bold text-[#0F2744]" dir="ltr">${formatTime(m.timestamp)}</span>
+                <span class="font-bold text-[#B91C1C]">${Math.round(m.similarity * 100)}%</span>
+              </div>
+              <div class="text-[9px] text-[#64748B] mt-0.5">إطار #${m.frameIndex}</div>
+            </div>
+          </button>
+        `).join('');
+
+        ui.snapshotStrip.querySelectorAll('.snap-card').forEach((btn) => {
+          btn.addEventListener('click', () => jumpToTimestamp(parseFloat(btn.dataset.seek)));
+        });
+
+        // 2. جدول التطابقات التفصيلي
+        ui.matchesTbody.innerHTML = ms.map((m) => {
+          const simPct = (m.similarity * 100).toFixed(1);
+          const confPct = (m.confidence * 100).toFixed(1);
+          const coords = `[${Math.round(m.x1)}, ${Math.round(m.y1)}, ${Math.round(m.x2)}, ${Math.round(m.y2)}]`;
+          return `
+            <tr data-seek="${m.timestamp}" class="match-row hover:bg-[#FEF9E7] transition-colors cursor-pointer">
+              <td class="py-2 px-3.5">
+                <div class="w-11 h-14 rounded-[6px] bg-[#141B24] border border-[#C59B27]/70 overflow-hidden flex items-center justify-center">
+                  ${m.snapshot ? `<img src="${m.snapshot}" alt="مطابقة" class="max-w-full max-h-full object-contain" />` : '—'}
+                </div>
+              </td>
+              <td class="py-2 px-3.5">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] bg-[#0F2744] text-white font-mono font-bold text-[11px]" dir="ltr">
+                  ▶ ${formatTime(m.timestamp)}
+                </span>
+              </td>
+              <td class="py-2 px-3.5">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono font-bold text-[#B91C1C] w-11">${simPct}%</span>
+                  <div class="flex-1 h-2 rounded-full bg-[#E2E8F0] overflow-hidden max-w-[100px]">
+                    <div class="h-full rounded-full bg-gradient-to-l from-[#B91C1C] to-[#C59B27]" style="width:${Math.min(100, Number(simPct))}%"></div>
+                  </div>
+                </div>
+              </td>
+              <td class="py-2 px-3.5 font-mono font-semibold text-[#0D7A5F]">${confPct}%</td>
+              <td class="py-2 px-3.5 font-mono text-[#334155]" dir="ltr">${coords}</td>
+              <td class="py-2 px-3.5 font-mono text-[#64748B]">#${m.frameIndex}</td>
+            </tr>
+          `;
+        }).join('');
+
+        ui.matchesTbody.querySelectorAll('.match-row').forEach((row) => {
+          row.addEventListener('click', () => jumpToTimestamp(parseFloat(row.dataset.seek)));
+        });
+      }
+
+      // ===================================================================
+      // تصدير نتائج البحث في الفيديو (PNG / JSON / CSV)
+      // ===================================================================
+      ui.exportFramePngBtn.addEventListener('click', () => {
+        if (!app.videoWidth || !app.videoHeight) return;
+        const out = document.createElement('canvas');
+        out.width = app.videoWidth;
+        out.height = app.videoHeight;
+        const ctx = out.getContext('2d');
+        if (app.isDemoMode) {
+          ctx.drawImage(ui.demoVideoCanvas, 0, 0);
+        } else {
+          ctx.drawImage(ui.cctvVideo, 0, 0, out.width, out.height);
+        }
+        ctx.drawImage(ui.videoOverlayCanvas, 0, 0);
+        const a = document.createElement('a');
+        a.download = `cctv_match_frame_${Date.now()}.png`;
+        a.href = out.toDataURL('image/png');
+        a.click();
+      });
+
+      ui.exportReportJsonBtn.addEventListener('click', () => {
+        const payload = {
+          system: 'AI CCTV Target Search (YOLO11n)',
+          experiment: 'EXP-001-Clean-Baseline-GPU',
+          model: app.session ? app.modelFileName : (app.isDemoMode ? 'DEMO_ENGINE' : 'VISUAL_FALLBACK'),
+          target_image: app.targetImageName,
+          video: app.isDemoMode ? 'demo_cctv_corridor_15s' : (app.videoFile ? app.videoFile.name : ''),
+          settings: {
+            confidence: parseFloat(ui.vidConfSlider.value),
+            similarity_threshold: parseFloat(ui.simSlider.value),
+            scan_fps: parseFloat(ui.scanFpsSelect.value)
+          },
+          total_scanned_frames: app.frameResults.length,
+          total_matches: app.matches.length,
+          matches: app.matches.map((m) => ({
+            id: m.id,
+            timestamp_sec: m.timestamp,
+            timestamp_formatted: formatTime(m.timestamp),
+            frame_index: m.frameIndex,
+            similarity: Number(m.similarity.toFixed(4)),
+            detection_confidence: Number(m.confidence.toFixed(4)),
+            bbox_xyxy: [Math.round(m.x1), Math.round(m.y1), Math.round(m.x2), Math.round(m.y2)]
+          })),
+          exported_at: new Date().toISOString()
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.download = `cctv_target_report_${Date.now()}.json`;
+        a.href = url;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      ui.exportTimelineCsvBtn.addEventListener('click', () => {
+        const header = 'ID,Timestamp,Seconds,FrameIndex,SimilarityPct,DetectionConfPct,x1,y1,x2,y2\n';
+        const rows = app.matches.map((m) =>
+          [
+            m.id,
+            formatTime(m.timestamp),
+            m.timestamp.toFixed(2),
+            m.frameIndex,
+            (m.similarity * 100).toFixed(2),
+            (m.confidence * 100).toFixed(2),
+            Math.round(m.x1), Math.round(m.y1), Math.round(m.x2), Math.round(m.y2)
+          ].join(',')
+        ).join('\n');
+        const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.download = `cctv_appearance_timeline_${Date.now()}.csv`;
+        a.href = url;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      // ربط منزلقات تبويب الفيديو والضبط السريع
+      function syncVidPresets(val) {
+        ui.vidPresetBtns.forEach((btn) => {
+          const active = Math.abs(parseFloat(btn.dataset.vidPreset) - val) < 0.005;
+          btn.className = active
+            ? 'vid-preset-btn py-1 px-1 rounded-[6px] text-[10px] font-semibold border border-[#0F2744] bg-[#0F2744] text-white cursor-pointer'
+            : 'vid-preset-btn py-1 px-1 rounded-[6px] text-[10px] font-semibold border border-[#CBD5E1] bg-white text-[#1E293B] hover:bg-[#F8FAFC] cursor-pointer';
+        });
+      }
+
+      ui.vidConfSlider.addEventListener('input', () => {
+        const v = parseFloat(ui.vidConfSlider.value);
+        ui.vidConfVal.textContent = v.toFixed(2);
+        syncVidPresets(v);
+      });
+      ui.vidPresetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const v = parseFloat(btn.dataset.vidPreset);
+          ui.vidConfSlider.value = v.toFixed(2);
+          ui.vidConfVal.textContent = v.toFixed(2);
+          syncVidPresets(v);
+        });
+      });
+      ui.simSlider.addEventListener('input', () => {
+        ui.simVal.textContent = `${Math.round(parseFloat(ui.simSlider.value) * 100)}%`;
+      });
+
+      // ===================================================================
+      // التبويب الثاني: اختبار صورة مفردة (Single Image Detection)
+      // ===================================================================
+      function loadSingleImageFile(file) {
+        if (!file || !file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            app.singleImage = img;
+            app.singleImageFile = file;
+            app.singleImageName = file.name || `single_${Date.now()}.png`;
+            app.singleIsDemo = false;
+            app.singleRawCandidates = [];
+            app.singleDetections = [];
+            app.singleInferenceMs = null;
+
+            ui.singleImagePill.textContent = `${app.singleImageName} (${img.naturalWidth}×${img.naturalHeight})`;
+            ui.singleImagePill.classList.remove('hidden');
+            ui.singleKpiRes.textContent = `${img.naturalWidth}×${img.naturalHeight}`;
+            drawSingleCanvas();
+            updateSingleRunState();
+
+            if ((app.singleEngineMode === 'onnx' && app.session) || app.singleEngineMode === 'api') {
+              runSingleDetection();
+            } else {
+              setToast(ui.singleStatusToast, 'تم تحميل الصورة. ارفع ملف النموذج <span class="font-mono">.onnx</span> لتشغيل الكشف الفعلي.', 'info');
+            }
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      bindDropzone(ui.singleImageDropzone, ui.singleImageInput, loadSingleImageFile);
+
+      async function runSingleDetection() {
+        if (!app.singleImage) return;
+        if (app.singleIsDemo) {
+          filterSingleResults();
+          return;
+        }
+        try {
+          if (app.singleEngineMode === 'onnx') {
+            if (!app.session) {
+              setToast(ui.singleStatusToast, 'يرجى اختيار ملف <span class="font-mono">EXP001_best_final.onnx</span> أولاً.', 'error');
+              return;
+            }
+            const t0 = performance.now();
+            const res = await detectPeopleWithYOLO(
+              app.singleImage,
+              parseFloat(ui.singleConfSlider.value),
+              parseFloat(ui.singleIouSlider.value)
+            );
+            app.singleInferenceMs = performance.now() - t0;
+            app.singleRawCandidates = res.raw;
+            filterSingleResults();
+            setToast(ui.singleStatusToast, `اكتمل الكشف في <strong>${app.singleInferenceMs.toFixed(1)} ms</strong> — تم رصد <strong>${app.singleDetections.length}</strong> شخص.`, 'success');
+          } else {
+            const url = ui.singleApiUrl.value.trim();
+            const fd = new FormData();
+            fd.append('image', app.singleImageFile, app.singleImageName);
+            fd.append('conf', ui.singleConfSlider.value);
+            fd.append('iou', ui.singleIouSlider.value);
+            const t0 = performance.now();
+            const resp = await fetch(url, { method: 'POST', body: fd });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const json = await resp.json();
+            app.singleInferenceMs = json.inference_ms ?? (performance.now() - t0);
+            app.singleRawCandidates = (json.detections || []).map((d) => ({
+              x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, confidence: d.confidence, label: d.label || 'person'
+            }));
+            app.singleDetections = app.singleRawCandidates;
+            renderSingleOutputs();
+            setToast(ui.singleStatusToast, `اكتمل الكشف عبر خادم بايثون في <strong>${Number(app.singleInferenceMs).toFixed(1)} ms</strong>.`, 'success');
+          }
+        } catch (err) {
+          setToast(ui.singleStatusToast, `خطأ أثناء الكشف: <strong>${err.message}</strong>`, 'error');
+        }
+      }
+
+      function filterSingleResults() {
+        app.singleDetections = applyNMS(
+          app.singleRawCandidates,
+          parseFloat(ui.singleConfSlider.value),
+          parseFloat(ui.singleIouSlider.value),
+          'confidence'
+        );
+        renderSingleOutputs();
+      }
+
+      function drawSingleCanvas() {
+        if (!app.singleImage) return;
+        const img = app.singleImage;
+        const W = img.naturalWidth || img.width;
+        const H = img.naturalHeight || img.height;
+        ui.singleEmptyText.classList.add('hidden');
+        ui.singleResultCanvas.classList.remove('hidden');
+        ui.singleResultCanvas.width = W;
+        ui.singleResultCanvas.height = H;
+
+        const ctx = ui.singleResultCanvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, W, H);
+        const lw = Math.max(2, Math.round(Math.min(W, H) / 250));
+        const fs = Math.max(13, Math.round(Math.min(W, H) / 40));
+
+        app.singleDetections.forEach((d, i) => {
+          const active = i === app.singleHoverIdx;
+          const color = active ? '#C59B27' : '#0D7A5F';
+          ctx.fillStyle = active ? 'rgba(197, 155, 39, 0.22)' : 'rgba(13, 122, 95, 0.14)';
+          ctx.fillRect(d.x1, d.y1, d.x2 - d.x1, d.y2 - d.y1);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = active ? lw * 1.9 : lw;
+          ctx.strokeRect(d.x1, d.y1, d.x2 - d.x1, d.y2 - d.y1);
+
+          if (ui.singleShowLabels.checked) {
+            const text = `#${i + 1} person ${(d.confidence * 100).toFixed(1)}%`;
+            ctx.font = `600 ${fs}px "IBM Plex Sans Arabic", sans-serif`;
+            const tw = ctx.measureText(text).width;
+            const th = fs + 8;
+            const ty = d.y1 - th >= 0 ? d.y1 - th : d.y1;
+            ctx.fillStyle = color;
+            ctx.fillRect(d.x1, ty, tw + 14, th);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+            ctx.fillText(text, d.x1 + 7, ty + th / 2);
+          }
+        });
+      }
+
+      function renderSingleOutputs() {
+        drawSingleCanvas();
+        const dets = app.singleDetections;
+        ui.singleKpiCount.textContent = String(dets.length);
+        ui.singleKpiConf.textContent = dets.length
+          ? `${((dets.reduce((s, d) => s + d.confidence, 0) / dets.length) * 100).toFixed(1)}%`
+          : '—';
+        ui.singleKpiTime.textContent = app.singleInferenceMs != null ? `${Number(app.singleInferenceMs).toFixed(1)} ms` : '—';
+        ui.singleTableMeta.textContent = `${dets.length} كشف`;
+        ui.singleExportPngBtn.disabled = !app.singleImage;
+        ui.singleExportJsonBtn.disabled = !app.singleImage;
+
+        if (!dets.length) {
+          ui.singleTbody.innerHTML = '<tr><td colspan="5" class="py-7 text-center text-[#64748B]">لا توجد كشوفات عند العتبة الحالية.</td></tr>';
+          return;
+        }
+        ui.singleTbody.innerHTML = dets.map((d, i) => `
+          <tr data-sidx="${i}" class="hover:bg-[#FEF9E7] cursor-pointer">
+            <td class="py-2 px-4 font-mono font-bold text-[#0F2744]">#${i + 1}</td>
+            <td class="py-2 px-4 font-mono text-[#0D7A5F] font-semibold">person</td>
+            <td class="py-2 px-4 font-mono font-bold">${(d.confidence * 100).toFixed(1)}%</td>
+            <td class="py-2 px-4 font-mono text-[#64748B]" dir="ltr">[${Math.round(d.x1)}, ${Math.round(d.y1)}, ${Math.round(d.x2)}, ${Math.round(d.y2)}]</td>
+            <td class="py-2 px-4 font-mono text-[#64748B]" dir="ltr">${Math.round(d.x2 - d.x1)} × ${Math.round(d.y2 - d.y1)}</td>
+          </tr>
+        `).join('');
+
+        ui.singleTbody.querySelectorAll('tr[data-sidx]').forEach((row) => {
+          const i = parseInt(row.dataset.sidx, 10);
+          row.addEventListener('mouseenter', () => { app.singleHoverIdx = i; drawSingleCanvas(); });
+          row.addEventListener('mouseleave', () => { app.singleHoverIdx = -1; drawSingleCanvas(); });
+        });
+      }
+
+      ui.singleRunBtn.addEventListener('click', runSingleDetection);
+      ui.singleDemoBtn.addEventListener('click', () => {
+        const c = document.createElement('canvas');
+        c.width = 960; c.height = 540;
+        const gt = renderDemoFrame(c.getContext('2d'), 960, 540, 4.2);
+        app.singleImage = c;
+        app.singleImageName = 'demo_single_cctv.png';
+        app.singleIsDemo = true;
+        app.singleInferenceMs = 12.4;
+        app.singleRawCandidates = gt;
+        ui.singleKpiRes.textContent = '960×540';
+        ui.singleImagePill.textContent = 'مشهد CCTV تجريبي (960×540)';
+        ui.singleImagePill.classList.remove('hidden');
+        updateSingleRunState();
+        filterSingleResults();
+        setToast(ui.singleStatusToast, 'تم تحميل مشهد تجريبي للاختبار المفرد.', 'success');
+      });
+
+      ui.singleConfSlider.addEventListener('input', () => {
+        ui.singleConfVal.textContent = parseFloat(ui.singleConfSlider.value).toFixed(2);
+        if (app.singleRawCandidates.length) filterSingleResults();
+      });
+      ui.singleIouSlider.addEventListener('input', () => {
+        ui.singleIouVal.textContent = parseFloat(ui.singleIouSlider.value).toFixed(2);
+        if (app.singleRawCandidates.length) filterSingleResults();
+      });
+      ui.singleShowLabels.addEventListener('change', drawSingleCanvas);
+
+      ui.singleExportPngBtn.addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.download = `single_detected_${Date.now()}.png`;
+        a.href = ui.singleResultCanvas.toDataURL('image/png');
+        a.click();
+      });
+      ui.singleExportJsonBtn.addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify({
+          image: app.singleImageName,
+          detections: app.singleDetections.map((d, i) => ({
+            id: i + 1, label: 'person', confidence: Number(d.confidence.toFixed(4)),
+            bbox_xyxy: [Math.round(d.x1), Math.round(d.y1), Math.round(d.x2), Math.round(d.y2)]
+          }))
+        }, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.download = `single_detections_${Date.now()}.json`;
+        a.href = url;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      // دعم اللصق السريع Ctrl+V حسب التبويب النشط
+      window.addEventListener('paste', (e) => {
+        const items = (e.clipboardData && e.clipboardData.items) || [];
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (!file) break;
+            if (app.activeTab === 'video') loadTargetImageFile(file);
+            else loadSingleImageFile(file);
+            break;
+          }
+        }
+      });
+
+      // ===================================================================
+      // النافذة المنبثقة ونسخ الأكواد (متوافق مع iFrame بدون alert)
+      // ===================================================================
+      const openModal = () => ui.guideModal.classList.remove('hidden');
+      const closeModal = () => ui.guideModal.classList.add('hidden');
+      ui.openGuideBtn.addEventListener('click', openModal);
+      ui.closeGuideBtn.addEventListener('click', closeModal);
+      ui.closeGuideFooterBtn.addEventListener('click', closeModal);
+      ui.guideModal.addEventListener('click', (e) => { if (e.target === ui.guideModal) closeModal(); });
+      window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+      ui.copyBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = $(btn.dataset.copy);
+          if (!target) return;
+          const ta = document.createElement('textarea');
+          ta.value = target.textContent.trim();
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          let ok = false;
+          try { ok = document.execCommand('copy'); } catch (_) {}
+          document.body.removeChild(ta);
+          const orig = btn.textContent;
+          btn.textContent = ok ? 'تم النسخ ✓' : 'تعذر النسخ';
+          setTimeout(() => { btn.textContent = orig; }, 1600);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

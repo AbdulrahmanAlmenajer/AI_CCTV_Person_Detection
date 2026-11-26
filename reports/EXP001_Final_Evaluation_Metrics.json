@@ -1,0 +1,20 @@
+{
+  "experiment": "EXP-001-Clean-Baseline-GPU",
+  "architecture": "YOLO11n",
+  "resolution": 640,
+  "validation": {
+    "mAP50": 0.8911245603551037,
+    "mAP50_95": 0.6125171843797528,
+    "precision": 0.89256259166738,
+    "recall": 0.8143435134429653
+  },
+  "independent_test": {
+    "images": 3942,
+    "mAP50": 0.8823221222354387,
+    "mAP50_95": 0.6054327150917231,
+    "precision": 0.9122642391376039,
+    "recall": 0.792543480054933
+  },
+  "evaluated_weights": "/content/drive/MyDrive/AI_CCTV_Person_Detection/experiments/EXP-001-Clean-Baseline-GPU/weights/best.pt",
+  "timestamp": "2026-11-26 12:53:01"
+}
