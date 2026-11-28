@@ -115,6 +115,24 @@ class TestCCTVAI(unittest.TestCase):
         self.assertEqual(client.get("/weights/EXP001_best_final.pt").status_code, 404)
         self.assertEqual(client.get("/weights/..%2FREADME.md").status_code, 404)
 
+        with tempfile.TemporaryDirectory() as tmp:
+            vid_path = Path(tmp) / "sample.mp4"
+            writer = cv2.VideoWriter(str(vid_path), cv2.VideoWriter_fourcc(*"mp4v"), 5.0, (320, 320))
+            for _ in range(4):
+                writer.write(_dummy_person_image(320, 320))
+            writer.release()
+
+            av = client.post(
+                "/analyze-video",
+                files={"video": ("sample.mp4", vid_path.read_bytes(), "video/mp4")},
+                data={"conf": "0.25", "fps": "2.0", "identify": "false", "sahi": "true"},
+            )
+            self.assertEqual(av.status_code, 200)
+            av_json = av.json()
+            self.assertIn("unique_tracks", av_json)
+            self.assertIn("tracks", av_json)
+            self.assertIn("timeline", av_json)
+
 
 if __name__ == "__main__":
     unittest.main()

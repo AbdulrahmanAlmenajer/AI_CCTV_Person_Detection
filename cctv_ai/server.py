@@ -142,6 +142,7 @@ async def search_video(
     sim_threshold: float = Form(0.68),
     fps: float = Form(1.0),
     enhance_low_light: bool = Form(False),
+    sahi: bool = Form(False),
 ):
     az = get_analyzer()
     target_img = _decode_upload_image(await target_image.read())
@@ -158,6 +159,7 @@ async def search_video(
             sim_threshold=sim_threshold,
             sample_fps=fps,
             enhance_low_light=enhance_low_light,
+            sahi=sahi,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -173,6 +175,7 @@ async def analyze_video(
     fps: float = Form(3.0),
     identify: bool = Form(True),
     enhance_low_light: bool = Form(False),
+    sahi: bool = Form(False),
     zones_json: str = Form("[]"),
 ):
     az = get_analyzer()
@@ -202,6 +205,7 @@ async def analyze_video(
             sample_fps=fps,
             identify=identify,
             enhance_low_light=enhance_low_light,
+            sahi=sahi,
             zones=zones,
         )
     except ValueError as exc:

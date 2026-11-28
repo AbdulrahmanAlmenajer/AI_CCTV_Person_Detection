@@ -125,6 +125,7 @@ class CCTVAnalyzer:
         sim_threshold: float = 0.68,
         sample_fps: float = 1.0,
         enhance_low_light: bool = False,
+        sahi: bool = False,
     ) -> dict:
         """Find all appearances of a target person image inside a video using Face + OSNet Re-ID."""
         target_face, _ = self.identity.extract_face_embedding(target_bgr)
@@ -152,7 +153,9 @@ class CCTVAnalyzer:
                     scanned += 1
                     ts = frame_idx / src_fps
                     h, w = frame_bgr.shape[:2]
-                    dets = self.detector.detect(frame_bgr, conf=conf, enhance_low_light=enhance_low_light)
+                    dets = self.detector.detect(
+                        frame_bgr, conf=conf, enhance_low_light=enhance_low_light, sahi=sahi
+                    )
                     for det in dets:
                         x1, y1, x2, y2 = det.to_xyxy_int(w, h)
                         crop = frame_bgr[y1:y2, x1:x2]
@@ -211,6 +214,7 @@ class CCTVAnalyzer:
         max_frames: int | None = None,
         identify: bool = True,
         enhance_low_light: bool = False,
+        sahi: bool = False,
         zones: list[ZoneDefinition] | None = None,
         save_video_path: str | Path | None = None,
     ) -> dict:
@@ -240,6 +244,7 @@ class CCTVAnalyzer:
         events = []
         alerts = []
         seen_identities: dict[int, str] = {}
+        track_summaries: dict[int, dict] = {}
         frame_idx = 0
         scanned = 0
         t0 = time.perf_counter()
@@ -252,7 +257,9 @@ class CCTVAnalyzer:
                 if frame_idx % step == 0:
                     scanned += 1
                     ts = frame_idx / src_fps
-                    dets = self.detector.detect(frame_bgr, conf=conf, enhance_low_light=enhance_low_light)
+                    dets = self.detector.detect(
+                        frame_bgr, conf=conf, enhance_low_light=enhance_low_light, sahi=sahi
+                    )
                     embs: list[np.ndarray | None] = []
                     matches: list[IdentityMatch | None] = []
                     for det in dets:
@@ -272,6 +279,45 @@ class CCTVAnalyzer:
                             seen_identities[person.track_id] = person.identity
                         elif person.track_id not in seen_identities:
                             seen_identities[person.track_id] = "Unknown"
+
+                        ts_r = round(ts, 2)
+                        summary = track_summaries.get(person.track_id)
+                        bbox_round = [round(person.x1, 1), round(person.y1, 1), round(person.x2, 1), round(person.y2, 1)]
+                        should_snap = summary is None or person.confidence > summary["best_confidence"]
+                        snap = ""
+                        if should_snap:
+                            bx1 = max(0, min(width - 1, int(round(person.x1))))
+                            by1 = max(0, min(height - 1, int(round(person.y1))))
+                            bx2 = max(bx1 + 1, min(width, int(round(person.x2))))
+                            by2 = max(by1 + 1, min(height, int(round(person.y2))))
+                            crop = frame_bgr[by1:by2, bx1:bx2]
+                            if crop.size > 0:
+                                snap = _encode_jpeg_data_url(crop)
+
+                        if summary is None:
+                            track_summaries[person.track_id] = {
+                                "track_id": person.track_id,
+                                "identity": person.identity,
+                                "identity_score": round(person.identity_score, 4),
+                                "first_seen": ts_r,
+                                "last_seen": ts_r,
+                                "first_frame": frame_idx,
+                                "appearances": 1,
+                                "best_confidence": round(person.confidence, 4),
+                                "best_bbox": bbox_round,
+                                "snapshot": snap,
+                            }
+                        else:
+                            summary["last_seen"] = ts_r
+                            summary["appearances"] += 1
+                            if person.identity != "Unknown":
+                                summary["identity"] = person.identity
+                                summary["identity_score"] = max(summary["identity_score"], round(person.identity_score, 4))
+                            if person.confidence > summary["best_confidence"]:
+                                summary["best_confidence"] = round(person.confidence, 4)
+                                summary["best_bbox"] = bbox_round
+                                if snap:
+                                    summary["snapshot"] = snap
 
                     frame_alerts = zone_monitor.evaluate(tracked, width, height, timestamp=ts)
                     for al in frame_alerts:
@@ -321,6 +367,7 @@ class CCTVAnalyzer:
             "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 1),
             "unique_tracks": len(seen_identities),
             "identified_persons": sorted({name for name in seen_identities.values() if name != "Unknown"}),
+            "tracks": [track_summaries[tid] for tid in sorted(track_summaries)],
             "alerts": alerts,
             "timeline": events,
         }

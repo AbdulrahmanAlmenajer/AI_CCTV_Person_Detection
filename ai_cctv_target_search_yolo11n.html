@@ -172,58 +172,75 @@
           <div id="engineApiPanel" class="hidden space-y-2.5">
             <div>
               <label for="videoApiUrl" class="block text-xs font-semibold text-[#1E293B] mb-1">
-                رابط نقطة البحث في الفيديو (FastAPI)
+                رابط خادم بايثون (FastAPI)
               </label>
               <input id="videoApiUrl" type="url" dir="ltr" value="http://localhost:8000/search-video"
                 class="w-full px-3 py-2 rounded-[8px] bg-white border border-[#CBD5E1] focus:border-[#0F2744] focus:outline-none text-xs font-mono text-[#1E293B]" />
             </div>
-            <p class="text-[11px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-[8px] px-2.5 py-2 leading-relaxed">
-              يرسل <span class="font-mono text-[#0F2744]">POST multipart/form-data</span> بالحقول:
-              <span class="font-mono">target_image, video, conf, sim_threshold, fps</span>.
+            <p id="videoApiHint" class="text-[11px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-[8px] px-2.5 py-2 leading-relaxed">
+              يرسل <span class="font-mono text-[#0F2744]">POST /search-video</span> أو <span class="font-mono text-[#0F2744]">/analyze-video</span> حسب وضع التحليل المختار.
             </p>
           </div>
         </section>
 
-        <!-- البطاقة 2: صورة الهدف المرجعية -->
+        <!-- البطاقة 2: وضع التحليل وصورة الهدف -->
         <section class="bg-white border border-[#DCE3EC] rounded-[12px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
           <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-[#EBF0F5]">
             <h2 class="text-sm font-bold text-[#0F2744] flex items-center gap-2">
               <span class="w-5 h-5 rounded-[6px] bg-[#0F2744] text-white text-[11px] font-bold inline-flex items-center justify-center">2</span>
-              <span>صورة الهدف (المرجعية)</span>
+              <span>وضع التحليل والهدف</span>
             </h2>
             <span class="text-[10px] font-mono text-[#64748B] bg-[#F4F6F9] px-1.5 py-0.5 rounded border border-[#DCE3EC]">Ctrl+V</span>
           </div>
 
-          <div id="targetDropzone"
-            class="border-2 border-dashed border-[#CBD5E1] hover:border-[#0F2744] rounded-[10px] p-3 text-center bg-[#F8FAFC] hover:bg-[#F1F5F9] transition-colors cursor-pointer">
-            <input id="targetFileInput" type="file" accept="image/*" class="hidden" />
-            <p class="text-xs font-semibold text-[#1E293B]">اسحب صورة الشخص/الهدف هنا أو اضغط للرفع</p>
-            <p class="text-[11px] text-[#64748B] mt-0.5">يدعم JPG / PNG / WebP أو اللصق المباشر</p>
+          <!-- مبدّل: تتبع كل الأشخاص بالـ ID مقابل البحث عن هدف -->
+          <div class="grid grid-cols-2 gap-1 p-1 rounded-[8px] bg-[#F4F6F9] border border-[#DCE3EC] mb-3">
+            <button id="taskTabTrack" type="button"
+              class="py-1.5 px-2 rounded-[6px] text-[11px] font-semibold bg-[#0F2744] text-white shadow-sm transition-all cursor-pointer">
+              تتبع كل الأشخاص (ID)
+            </button>
+            <button id="taskTabTarget" type="button"
+              class="py-1.5 px-2 rounded-[6px] text-[11px] font-semibold text-[#64748B] hover:text-[#1E293B] transition-all cursor-pointer">
+              البحث عن هدف محدد
+            </button>
           </div>
 
-          <!-- معاينة صورة الهدف والقص التلقائي بـ YOLO11n -->
-          <div id="targetPreviewBox" class="hidden mt-3 p-2.5 rounded-[10px] bg-[#F8FAFC] border border-[#DCE3EC]">
-            <div class="grid grid-cols-2 gap-2.5 items-center">
-              <div class="text-center">
-                <p class="text-[10px] font-semibold text-[#64748B] mb-1">الصورة المرجعية</p>
-                <div class="h-24 rounded-[8px] bg-[#141B24] border border-[#CBD5E1] overflow-hidden flex items-center justify-center">
-                  <canvas id="targetOrigCanvas" class="max-w-full max-h-full w-auto h-auto"></canvas>
-                </div>
-              </div>
-              <div class="text-center">
-                <p id="targetCropLabel" class="text-[10px] font-semibold text-[#0D7A5F] mb-1">منطقة المطابقة</p>
-                <div class="h-24 rounded-[8px] bg-[#141B24] border border-[#C59B27] overflow-hidden flex items-center justify-center">
-                  <canvas id="targetCropCanvas" class="max-w-full max-h-full w-auto h-auto"></canvas>
-                </div>
-              </div>
+          <div id="trackModeInfoBox" class="p-2.5 rounded-[8px] bg-[#ECFDF5] border border-[#A7F3D0] text-[11px] text-[#065F46] leading-relaxed">
+            <strong>وضع التتبع المتعدد:</strong> يكشف جميع الأشخاص في الفيديو ويرسم مربعاً ورقم معرّف ثابتاً (<span class="font-mono font-bold">#1, #2...</span>) ولوناً خاصاً لكل شخص عبر الإطارات (دون الحاجة لصورة هدف).
+          </div>
+
+          <div id="targetInputSection" class="hidden">
+            <div id="targetDropzone"
+              class="border-2 border-dashed border-[#CBD5E1] hover:border-[#0F2744] rounded-[10px] p-3 text-center bg-[#F8FAFC] hover:bg-[#F1F5F9] transition-colors cursor-pointer">
+              <input id="targetFileInput" type="file" accept="image/*" class="hidden" />
+              <p class="text-xs font-semibold text-[#1E293B]">اسحب صورة الشخص/الهدف هنا أو اضغط للرفع</p>
+              <p class="text-[11px] text-[#64748B] mt-0.5">يدعم JPG / PNG / WebP أو اللصق المباشر</p>
             </div>
-            <p id="targetMetaText" class="text-[10px] font-mono text-[#64748B] mt-2 truncate text-center"></p>
-          </div>
 
-          <label class="flex items-start gap-2 mt-3 cursor-pointer select-none">
-            <input id="autoCropTargetChk" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded accent-[#0F2744] cursor-pointer shrink-0" />
-            <span class="text-xs text-[#1E293B] leading-snug">قص الشخص تلقائياً من الصورة المرجعية بـ YOLO11n</span>
-          </label>
+            <!-- معاينة صورة الهدف والقص التلقائي بـ YOLO11n -->
+            <div id="targetPreviewBox" class="hidden mt-3 p-2.5 rounded-[10px] bg-[#F8FAFC] border border-[#DCE3EC]">
+              <div class="grid grid-cols-2 gap-2.5 items-center">
+                <div class="text-center">
+                  <p class="text-[10px] font-semibold text-[#64748B] mb-1">الصورة المرجعية</p>
+                  <div class="h-24 rounded-[8px] bg-[#141B24] border border-[#CBD5E1] overflow-hidden flex items-center justify-center">
+                    <canvas id="targetOrigCanvas" class="max-w-full max-h-full w-auto h-auto"></canvas>
+                  </div>
+                </div>
+                <div class="text-center">
+                  <p id="targetCropLabel" class="text-[10px] font-semibold text-[#0D7A5F] mb-1">منطقة المطابقة</p>
+                  <div class="h-24 rounded-[8px] bg-[#141B24] border border-[#C59B27] overflow-hidden flex items-center justify-center">
+                    <canvas id="targetCropCanvas" class="max-w-full max-h-full w-auto h-auto"></canvas>
+                  </div>
+                </div>
+              </div>
+              <p id="targetMetaText" class="text-[10px] font-mono text-[#64748B] mt-2 truncate text-center"></p>
+            </div>
+
+            <label class="flex items-start gap-2 mt-3 cursor-pointer select-none">
+              <input id="autoCropTargetChk" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded accent-[#0F2744] cursor-pointer shrink-0" />
+              <span class="text-xs text-[#1E293B] leading-snug">قص الشخص تلقائياً من الصورة المرجعية بـ YOLO11n</span>
+            </label>
+          </div>
         </section>
 
         <!-- البطاقة 3: فيديو المراقبة -->
@@ -281,7 +298,7 @@
           </div>
 
           <!-- عتبة التشابه المستهدف -->
-          <div>
+          <div id="simSliderWrap" class="hidden">
             <div class="flex items-center justify-between mb-1">
               <label for="simSlider" class="text-xs font-semibold text-[#1E293B]">عتبة تطابق الهدف (Similarity)</label>
               <span id="simVal" class="px-2 py-0.5 rounded bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-xs font-mono font-bold">72%</span>
@@ -307,6 +324,14 @@
             </select>
           </div>
 
+          <!-- خيار التقطيع للأشخاص الصغار / 4K -->
+          <label class="flex items-start gap-2 cursor-pointer select-none bg-[#F8FAFC] border border-[#E2E8F0] rounded-[8px] px-2.5 py-2">
+            <input id="videoSahiChk" type="checkbox" class="mt-0.5 w-4 h-4 rounded accent-[#0F2744] cursor-pointer shrink-0" />
+            <span class="text-[11px] text-[#1E293B] leading-snug">
+              <strong>تقطيع المشهد 2×2 (SAHI)</strong> — يُوصى به لفيديوهات 4K والأشخاص البعيدين
+            </span>
+          </label>
+
           <!-- أزرار التحكم بالتشغيل -->
           <div class="pt-1 space-y-2">
             <div class="grid grid-cols-[1fr_auto] gap-2">
@@ -315,7 +340,7 @@
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
                 </svg>
-                <span>بدء البحث في الفيديو</span>
+                <span id="startScanBtnText">بدء تتبع الأشخاص (ID)</span>
               </button>
 
               <button id="stopScanBtn" type="button" disabled
@@ -348,12 +373,12 @@
         <!-- 4 بطاقات KPI -->
         <section class="grid grid-cols-2 xl:grid-cols-4 gap-3.5">
           <div class="bg-white border border-[#DCE3EC] border-t-[3px] border-t-[#B91C1C] rounded-[10px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
-            <span class="text-xs font-semibold text-[#64748B]">مرات ظهور الهدف</span>
+            <span id="kpiVidMatchesLabel" class="text-xs font-semibold text-[#64748B]">الأشخاص المتتبعون (IDs)</span>
             <p id="kpiVidMatches" class="text-2xl sm:text-3xl font-bold text-[#B91C1C] mt-1.5 font-mono">0</p>
           </div>
 
           <div class="bg-white border border-[#DCE3EC] border-t-[3px] border-t-[#C59B27] rounded-[10px] p-4 shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
-            <span class="text-xs font-semibold text-[#64748B]">أعلى نسبة تطابق</span>
+            <span id="kpiVidPeakSimLabel" class="text-xs font-semibold text-[#64748B]">أعلى ثقة / الهويات</span>
             <p id="kpiVidPeakSim" class="text-2xl sm:text-3xl font-bold text-[#0F2744] mt-1.5 font-mono">—</p>
           </div>
 
@@ -479,15 +504,15 @@
           </div>
         </section>
 
-        <!-- لوحة لقطات وطوابع زمنية لظهور الهدف -->
+        <!-- لوحة لقطات وطوابع زمنية للتتبع / الظهور -->
         <section class="bg-white border border-[#DCE3EC] rounded-[12px] overflow-hidden shadow-[0_1px_3px_rgba(15,39,68,0.05)]">
           <div class="px-4 py-3 border-b border-[#DCE3EC] bg-[#FAFBFD] flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-bold text-[#0F2744]">لقطات وطوابع زمنية لظهور الهدف</h2>
-              <p class="text-[11px] text-[#64748B] mt-0.5">اضغط على أي لقطة أو صف في الجدول للقفز مباشرة إلى تلك الثانية وعرض الصندوق المطابق</p>
+              <h2 id="resultsSectionTitle" class="text-sm font-bold text-[#0F2744]">الأشخاص المتتبعون ومعرّفاتهم (Track IDs)</h2>
+              <p id="resultsSectionSub" class="text-[11px] text-[#64748B] mt-0.5">اضغط على أي بطاقة شخص أو صف للانتقال مباشرة إلى لحظة ظهوره وعرض المربع والـ ID</p>
             </div>
-            <span id="matchesCountBadge" class="px-2.5 py-1 rounded-[6px] bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-xs font-mono font-bold">
-              0 تطابق
+            <span id="matchesCountBadge" class="px-2.5 py-1 rounded-[6px] bg-[#EBF0F7] border border-[#CBD5E1] text-[#0F2744] text-xs font-mono font-bold">
+              0 شخص
             </span>
           </div>
 
@@ -496,17 +521,17 @@
             <div id="snapshotStrip" class="flex gap-3 overflow-x-auto pb-1.5"></div>
           </div>
 
-          <!-- الجدول المنظم لجميع التطابقات -->
+          <!-- الجدول المنظم للتتبع أو التطابقات -->
           <div class="overflow-x-auto max-h-[340px] overflow-y-auto">
             <table class="w-full text-right border-collapse">
-              <thead class="sticky top-0 z-10 bg-[#F1F5F9] border-b border-[#DCE3EC] text-[11px] font-bold text-[#334155]">
+              <thead id="matchesThead" class="sticky top-0 z-10 bg-[#F1F5F9] border-b border-[#DCE3EC] text-[11px] font-bold text-[#334155]">
                 <tr>
                   <th class="py-2.5 px-3.5">اللقطة</th>
-                  <th class="py-2.5 px-3.5">الطابع الزمني</th>
-                  <th class="py-2.5 px-3.5 min-w-[155px]">نسبة التطابق (Similarity)</th>
-                  <th class="py-2.5 px-3.5">ثقة الكشف</th>
+                  <th class="py-2.5 px-3.5">المعرّف (ID)</th>
+                  <th class="py-2.5 px-3.5">أول ظهور ← آخر ظهور</th>
+                  <th class="py-2.5 px-3.5">أعلى ثقة</th>
                   <th class="py-2.5 px-3.5">الإحداثيات [x1, y1, x2, y2]</th>
-                  <th class="py-2.5 px-3.5">رقم الإطار</th>
+                  <th class="py-2.5 px-3.5">الإطارات</th>
                 </tr>
               </thead>
               <tbody id="matchesTbody" class="divide-y divide-[#E2E8F0] text-xs text-[#1E293B]">
@@ -913,7 +938,8 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         outputName: 'output0',
         modelFileName: '',
 
-        // حالة تبويب البحث في الفيديو
+        // حالة تبويب البحث والتتبع في الفيديو
+        videoTaskMode: 'track', // 'track' | 'target'
         videoEngineMode: 'onnx', // 'onnx' | 'api'
         targetImage: null,
         targetImageFile: null,
@@ -938,8 +964,9 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         // حالة الفحص والنتائج
         scanning: false,
         cancelScan: false,
-        frameResults: [],  // [{ timestamp, frameIndex, detections: [{x1,y1,x2,y2,confidence,similarity,isMatch}] }]
+        frameResults: [],  // [{ timestamp, frameIndex, detections: [{x1,y1,x2,y2,confidence,similarity,isMatch,trackId,identity}] }]
         matches: [],       // [{ id, timestamp, frameIndex, similarity, confidence, x1,y1,x2,y2, snapshot }]
+        tracks: [],        // [{ trackId, identity, identityScore, firstSeen, lastSeen, appearances, bestConfidence, bestBbox, snapshot }]
         activeFrameData: null,
 
         // حالة تبويب الصورة المفردة
@@ -978,7 +1005,12 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         onnxFileInput: $('onnxFileInput'),
         onnxFilePill: $('onnxFilePill'),
         videoApiUrl: $('videoApiUrl'),
+        videoApiHint: $('videoApiHint'),
 
+        taskTabTrack: $('taskTabTrack'),
+        taskTabTarget: $('taskTabTarget'),
+        trackModeInfoBox: $('trackModeInfoBox'),
+        targetInputSection: $('targetInputSection'),
         targetDropzone: $('targetDropzone'),
         targetFileInput: $('targetFileInput'),
         targetPreviewBox: $('targetPreviewBox'),
@@ -995,16 +1027,21 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         vidConfSlider: $('vidConfSlider'),
         vidConfVal: $('vidConfVal'),
         vidPresetBtns: document.querySelectorAll('.vid-preset-btn'),
+        simSliderWrap: $('simSliderWrap'),
         simSlider: $('simSlider'),
         simVal: $('simVal'),
         scanFpsSelect: $('scanFpsSelect'),
+        videoSahiChk: $('videoSahiChk'),
         startScanBtn: $('startScanBtn'),
+        startScanBtnText: $('startScanBtnText'),
         stopScanBtn: $('stopScanBtn'),
         launchDemoBtn: $('launchDemoBtn'),
         emptyLaunchDemoBtn: $('emptyLaunchDemoBtn'),
         videoStatusToast: $('videoStatusToast'),
 
         // Video Main Area
+        kpiVidMatchesLabel: $('kpiVidMatchesLabel'),
+        kpiVidPeakSimLabel: $('kpiVidPeakSimLabel'),
         kpiVidMatches: $('kpiVidMatches'),
         kpiVidPeakSim: $('kpiVidPeakSim'),
         kpiVidFrames: $('kpiVidFrames'),
@@ -1028,9 +1065,12 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         timelineMarkersLayer: $('timelineMarkersLayer'),
         timelineMidLabel: $('timelineMidLabel'),
         timelineEndLabel: $('timelineEndLabel'),
+        resultsSectionTitle: $('resultsSectionTitle'),
+        resultsSectionSub: $('resultsSectionSub'),
         matchesCountBadge: $('matchesCountBadge'),
         snapshotStripWrap: $('snapshotStripWrap'),
         snapshotStrip: $('snapshotStrip'),
+        matchesThead: $('matchesThead'),
         matchesTbody: $('matchesTbody'),
 
         // Single Image Tab
@@ -1149,11 +1189,49 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
       }
 
       function updateScanButtonState() {
-        const hasTarget = Boolean(app.targetImage);
+        const hasTarget = app.videoTaskMode === 'track' || Boolean(app.targetImage);
         const hasVideo = app.isDemoMode || Boolean(app.videoFile && app.videoDuration > 0);
         ui.startScanBtn.disabled = app.scanning || !(hasTarget && hasVideo);
         ui.stopScanBtn.disabled = !app.scanning;
       }
+
+      function setVideoTaskMode(mode) {
+        if (app.scanning) return;
+        app.videoTaskMode = mode;
+        const isTrack = mode === 'track';
+
+        ui.taskTabTrack.className = isTrack
+          ? 'py-1.5 px-2 rounded-[6px] text-[11px] font-semibold bg-[#0F2744] text-white shadow-sm transition-all cursor-pointer'
+          : 'py-1.5 px-2 rounded-[6px] text-[11px] font-semibold text-[#64748B] hover:text-[#1E293B] transition-all cursor-pointer';
+        ui.taskTabTarget.className = !isTrack
+          ? 'py-1.5 px-2 rounded-[6px] text-[11px] font-semibold bg-[#0F2744] text-white shadow-sm transition-all cursor-pointer'
+          : 'py-1.5 px-2 rounded-[6px] text-[11px] font-semibold text-[#64748B] hover:text-[#1E293B] transition-all cursor-pointer';
+
+        ui.trackModeInfoBox.classList.toggle('hidden', !isTrack);
+        ui.targetInputSection.classList.toggle('hidden', isTrack);
+        ui.simSliderWrap.classList.toggle('hidden', isTrack);
+        ui.startScanBtnText.textContent = isTrack ? 'بدء تتبع الأشخاص (ID)' : 'بدء البحث في الفيديو';
+
+        try {
+          const parsed = new URL(ui.videoApiUrl.value.trim() || 'http://localhost:8000/analyze-video');
+          ui.videoApiUrl.value = `${parsed.origin}${isTrack ? '/analyze-video' : '/search-video'}`;
+        } catch (_) {}
+
+        ui.kpiVidMatchesLabel.textContent = isTrack ? 'الأشخاص المتتبعون (IDs)' : 'مرات ظهور الهدف';
+        ui.kpiVidPeakSimLabel.textContent = isTrack ? 'أعلى ثقة / الهويات' : 'أعلى نسبة تطابق';
+        ui.resultsSectionTitle.textContent = isTrack
+          ? 'الأشخاص المتتبعون ومعرّفاتهم (Track IDs)'
+          : 'لقطات وطوابع زمنية لظهور الهدف';
+        ui.resultsSectionSub.textContent = isTrack
+          ? 'اضغط على أي بطاقة شخص أو صف للانتقال مباشرة إلى لحظة ظهوره وعرض المربع والـ ID'
+          : 'اضغط على أي لقطة أو صف في الجدول للقفز مباشرة إلى تلك الثانية وعرض الصندوق المطابق';
+
+        resetResultsUI();
+        updateScanButtonState();
+      }
+
+      ui.taskTabTrack.addEventListener('click', () => setVideoTaskMode('track'));
+      ui.taskTabTarget.addEventListener('click', () => setVideoTaskMode('target'));
 
       function updateSingleRunState() {
         const hasImg = Boolean(app.singleImage);
@@ -1241,10 +1319,25 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         try {
           let sess = null;
           let providerName = 'WASM';
+          let hasWebGpu = false;
           try {
-            sess = await ort.InferenceSession.create(buf, { executionProviders: ['webgpu', 'wasm'], graphOptimizationLevel: 'all' });
-            providerName = 'WebGPU/WASM';
+            if (typeof navigator !== 'undefined' && navigator.gpu) {
+              const adapter = await navigator.gpu.requestAdapter();
+              hasWebGpu = Boolean(adapter);
+            }
           } catch (_) {
+            hasWebGpu = false;
+          }
+
+          if (hasWebGpu) {
+            try {
+              sess = await ort.InferenceSession.create(buf, { executionProviders: ['webgpu', 'wasm'], graphOptimizationLevel: 'all' });
+              providerName = 'WebGPU/WASM';
+            } catch (_) {
+              sess = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+              providerName = 'WASM';
+            }
+          } else {
             sess = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
             providerName = 'WASM';
           }
@@ -1428,11 +1521,49 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         return kept;
       }
 
-      async function detectPeopleWithYOLO(source, confThresh = 0.25, iouThresh = 0.45) {
+      const _sahiTileCanvas = document.createElement('canvas');
+      const _sahiTileCtx = _sahiTileCanvas.getContext('2d', { willReadFrequently: true });
+
+      async function _detectSinglePassYOLO(source) {
         const { tensor, meta } = preprocessYOLO(source, 640);
         const outputs = await app.session.run({ [app.inputName]: tensor });
         const outTensor = outputs[app.outputName] || Object.values(outputs)[0];
-        const raw = parseYOLOOutput(outTensor, meta, 0.05);
+        return parseYOLOOutput(outTensor, meta, 0.05);
+      }
+
+      async function detectPeopleWithYOLO(source, confThresh = 0.25, iouThresh = 0.45, useSahi = false) {
+        const raw = await _detectSinglePassYOLO(source);
+        const origW = source.naturalWidth || source.videoWidth || source.width;
+        const origH = source.naturalHeight || source.videoHeight || source.height;
+
+        if (useSahi && (origW >= 640 || origH >= 640)) {
+          const overlap = 0.2;
+          const tileW = Math.round(origW * (0.5 + overlap / 2));
+          const tileH = Math.round(origH * (0.5 + overlap / 2));
+          const xs = [0, Math.max(0, origW - tileW)];
+          const ys = [0, Math.max(0, origH - tileH)];
+          _sahiTileCanvas.width = tileW;
+          _sahiTileCanvas.height = tileH;
+
+          for (const ty of ys) {
+            for (const tx of xs) {
+              _sahiTileCtx.clearRect(0, 0, tileW, tileH);
+              _sahiTileCtx.drawImage(source, tx, ty, tileW, tileH, 0, 0, tileW, tileH);
+              const tileBoxes = await _detectSinglePassYOLO(_sahiTileCanvas);
+              for (const b of tileBoxes) {
+                raw.push({
+                  x1: b.x1 + tx,
+                  y1: b.y1 + ty,
+                  x2: b.x2 + tx,
+                  y2: b.y2 + ty,
+                  confidence: b.confidence,
+                  label: b.label
+                });
+              }
+            }
+          }
+        }
+
         return {
           raw,
           detections: applyNMS(raw, confThresh, iouThresh, 'confidence')
@@ -1982,13 +2113,13 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
       }
 
       // ===================================================================
-      // تشغيل العرض التجريبي التفاعلي بالكامل (فيديو + صورة هدف + مسح فعلي)
+      // تشغيل العرض التجريبي التفاعلي بالكامل (فيديو + تتبع أو بحث هدف)
       // ===================================================================
       async function launchInteractiveDemo() {
         if (app.scanning) return;
         stopDemoPlayback();
 
-        // 1. توليد صورة الهدف المرجعية واستخراج البصمة البصرية الحقيقية
+        // 1. توليد صورة الهدف المرجعية واستخراج البصمة البصرية الحقيقية (جاهزة دائماً للتبديل)
         const targetCanvas = generateDemoTargetCanvas();
         app.targetImage = targetCanvas;
         app.targetImageFile = null;
@@ -2022,7 +2153,13 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         updateScanButtonState();
 
         // 3. تشغيل الفحص الحقيقي مباشرة على المشهد التجريبي
-        setToast(ui.videoStatusToast, 'تم توليد <strong>فيديو المراقبة التجريبي + صورة الهدف</strong>. جارٍ تنفيذ الفحص والمطابقة البصرية الفعلية...', 'info');
+        setToast(
+          ui.videoStatusToast,
+          app.videoTaskMode === 'track'
+            ? 'تم توليد <strong>فيديو المراقبة التجريبي</strong>. جارٍ تتبع جميع الأشخاص وإعطاء رقم ID لكل شخص...'
+            : 'تم توليد <strong>فيديو المراقبة التجريبي + صورة الهدف</strong>. جارٍ تنفيذ الفحص والمطابقة البصرية الفعلية...',
+          'info'
+        );
         await runVideoSearch();
       }
 
@@ -2067,60 +2204,252 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         return thumb.toDataURL('image/jpeg', 0.84);
       }
 
-      async function runVideoSearchViaAPI() {
-        const endpoint = ui.videoApiUrl.value.trim();
-        if (!endpoint) {
-          setToast(ui.videoStatusToast, 'يرجى إدخال رابط خادم FastAPI الصحيح.', 'error');
-          return;
+      const TRACK_PALETTE = [
+        '#0D7A5F', '#2563EB', '#D97706', '#9333EA', '#0891B2',
+        '#DC2626', '#4F46E5', '#059669', '#EA580C', '#DB2777'
+      ];
+
+      function getTrackColor(trackId) {
+        const idx = Math.max(0, (Number(trackId) || 1) - 1) % TRACK_PALETTE.length;
+        return TRACK_PALETTE[idx];
+      }
+
+      function blendDescriptors(descA, descB, alpha = 0.3) {
+        const blendVec = (a, b) => {
+          const out = new Float32Array(a.length);
+          for (let i = 0; i < a.length; i++) out[i] = (1 - alpha) * a[i] + alpha * b[i];
+          return l2Normalize(out);
+        };
+        return {
+          upper: blendVec(descA.upper, descB.upper),
+          mid: blendVec(descA.mid, descB.mid),
+          lower: blendVec(descA.lower, descB.lower),
+          struct: blendVec(descA.struct, descB.struct)
+        };
+      }
+
+      // متتبع أشخاص محلي (IoU + Multi-Strip Visual Re-ID + توقع الحركة)
+      class BrowserPersonTracker {
+        constructor(maxMissed = 6, iouWeight = 0.65, minMatchScore = 0.22) {
+          this.maxMissed = maxMissed;
+          this.iouWeight = iouWeight;
+          this.minMatchScore = minMatchScore;
+          this.nextId = 1;
+          this.activeTracks = [];
+          this.summaries = new Map();
         }
-        if (!app.videoFile || !app.targetImageFile) {
-          setToast(ui.videoStatusToast, 'وضع خادم FastAPI يتطلب رفع ملف فيديو حقيقي وملف صورة هدف حقيقي.', 'warn');
+
+        update(detections, frameCanvas, timestamp, frameIndex) {
+          const detDescs = detections.map((b) =>
+            extractReIDDescriptor(frameCanvas, b.x1, b.y1, Math.max(1, b.x2 - b.x1), Math.max(1, b.y2 - b.y1))
+          );
+
+          const pairs = [];
+          for (let i = 0; i < this.activeTracks.length; i++) {
+            const tr = this.activeTracks[i];
+            const pred = {
+              x1: tr.bbox.x1 + tr.vx, y1: tr.bbox.y1 + tr.vy,
+              x2: tr.bbox.x2 + tr.vx, y2: tr.bbox.y2 + tr.vy
+            };
+            for (let j = 0; j < detections.length; j++) {
+              const det = detections[j];
+              const iou = computeIoU(pred, det);
+              const appSim = matchDescriptors(tr.reidDesc, detDescs[j]);
+              const score = this.iouWeight * iou + (1 - this.iouWeight) * appSim;
+              if (score >= this.minMatchScore && (iou > 0.05 || appSim >= 0.72)) {
+                pairs.push({ i, j, score });
+              }
+            }
+          }
+          pairs.sort((a, b) => b.score - a.score);
+
+          const matchedTr = new Set();
+          const matchedDet = new Set();
+          const results = new Array(detections.length);
+
+          for (const p of pairs) {
+            if (matchedTr.has(p.i) || matchedDet.has(p.j)) continue;
+            matchedTr.add(p.i);
+            matchedDet.add(p.j);
+
+            const tr = this.activeTracks[p.i];
+            const det = detections[p.j];
+            const oldCx = (tr.bbox.x1 + tr.bbox.x2) / 2;
+            const oldCy = (tr.bbox.y1 + tr.bbox.y2) / 2;
+            const newCx = (det.x1 + det.x2) / 2;
+            const newCy = (det.y1 + det.y2) / 2;
+            tr.vx = 0.5 * tr.vx + 0.5 * (newCx - oldCx);
+            tr.vy = 0.5 * tr.vy + 0.5 * (newCy - oldCy);
+            tr.bbox = { x1: det.x1, y1: det.y1, x2: det.x2, y2: det.y2 };
+            tr.missed = 0;
+            tr.reidDesc = blendDescriptors(tr.reidDesc, detDescs[p.j], 0.3);
+
+            const sum = this.summaries.get(tr.trackId);
+            sum.lastSeen = timestamp;
+            sum.appearances += 1;
+            if (det.confidence > sum.bestConfidence) {
+              sum.bestConfidence = det.confidence;
+              sum.bestBbox = [det.x1, det.y1, det.x2, det.y2];
+              sum.snapshot = createSnapshotDataUrl(frameCanvas, det);
+            }
+
+            results[p.j] = {
+              x1: det.x1, y1: det.y1, x2: det.x2, y2: det.y2,
+              confidence: det.confidence, label: 'person',
+              trackId: tr.trackId, identity: 'Unknown', identityScore: 0, isMatch: false
+            };
+          }
+
+          for (let i = 0; i < this.activeTracks.length; i++) {
+            if (!matchedTr.has(i)) this.activeTracks[i].missed += 1;
+          }
+          this.activeTracks = this.activeTracks.filter((tr) => tr.missed <= this.maxMissed);
+
+          for (let j = 0; j < detections.length; j++) {
+            if (matchedDet.has(j)) continue;
+            const det = detections[j];
+            const trackId = this.nextId++;
+            this.activeTracks.push({
+              trackId,
+              bbox: { x1: det.x1, y1: det.y1, x2: det.x2, y2: det.y2 },
+              vx: 0, vy: 0, missed: 0,
+              reidDesc: detDescs[j]
+            });
+            this.summaries.set(trackId, {
+              trackId,
+              identity: 'Unknown',
+              identityScore: 0,
+              firstSeen: timestamp,
+              lastSeen: timestamp,
+              firstFrame: frameIndex,
+              appearances: 1,
+              bestConfidence: det.confidence,
+              bestBbox: [det.x1, det.y1, det.x2, det.y2],
+              snapshot: createSnapshotDataUrl(frameCanvas, det)
+            });
+            results[j] = {
+              x1: det.x1, y1: det.y1, x2: det.x2, y2: det.y2,
+              confidence: det.confidence, label: 'person',
+              trackId, identity: 'Unknown', identityScore: 0, isMatch: false
+            };
+          }
+          return results;
+        }
+
+        getTrackSummaries() {
+          return Array.from(this.summaries.values()).sort((a, b) => a.trackId - b.trackId);
+        }
+      }
+
+      function getVideoApiEndpoint() {
+        const raw = ui.videoApiUrl.value.trim();
+        const suffix = app.videoTaskMode === 'track' ? '/analyze-video' : '/search-video';
+        try {
+          return `${new URL(raw || `http://localhost:8000${suffix}`).origin}${suffix}`;
+        } catch (_) {
+          return raw || `http://localhost:8000${suffix}`;
+        }
+      }
+
+      async function runVideoSearchViaAPI() {
+        const isTrack = app.videoTaskMode === 'track';
+        const endpoint = getVideoApiEndpoint();
+        if (!app.videoFile || (!isTrack && !app.targetImageFile)) {
+          setToast(
+            ui.videoStatusToast,
+            isTrack
+              ? 'وضع خادم FastAPI يتطلب رفع ملف فيديو حقيقي أولاً.'
+              : 'وضع خادم FastAPI يتطلب رفع ملف فيديو حقيقي وملف صورة هدف حقيقي.',
+            'warn'
+          );
           return;
         }
 
         app.scanning = true;
+        app.frameResults = [];
+        app.matches = [];
+        app.tracks = [];
+        resetResultsUI();
         updateScanButtonState();
         ui.scanProgressBar.style.width = '35%';
         ui.scanProgressText.textContent = 'API...';
-        setToast(ui.videoStatusToast, `جارٍ إرسال صورة الهدف والفيديو إلى <span class="font-mono">${endpoint}</span>...`, 'info');
+        setToast(ui.videoStatusToast, `جارٍ إرسال الفيديو إلى <span class="font-mono">${endpoint}</span>...`, 'info');
 
         try {
           const fd = new FormData();
-          fd.append('target_image', app.targetImageFile, app.targetImageName);
+          if (!isTrack) fd.append('target_image', app.targetImageFile, app.targetImageName);
           fd.append('video', app.videoFile, app.videoFile.name);
           fd.append('conf', ui.vidConfSlider.value);
-          fd.append('sim_threshold', ui.simSlider.value);
+          if (!isTrack) fd.append('sim_threshold', ui.simSlider.value);
+          else fd.append('identify', 'true');
           fd.append('fps', ui.scanFpsSelect.value);
+          fd.append('sahi', ui.videoSahiChk?.checked ? 'true' : 'false');
 
           const resp = await fetch(endpoint, { method: 'POST', body: fd });
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           const data = await resp.json();
 
-          app.frameResults = [];
-          app.matches = (data.matches || []).map((m, idx) => {
-            const [x1, y1, x2, y2] = m.bbox || [0, 0, 0, 0];
-            app.frameResults.push({
-              timestamp: m.timestamp,
-              frameIndex: m.frame_index ?? idx,
-              detections: [{ x1, y1, x2, y2, confidence: m.confidence, similarity: m.similarity, label: 'person', isMatch: true }]
+          if (isTrack) {
+            app.frameResults = (data.timeline || []).map((f) => ({
+              timestamp: f.timestamp,
+              frameIndex: f.frame_index,
+              detections: (f.persons || []).map((p) => ({
+                x1: p.bbox[0], y1: p.bbox[1], x2: p.bbox[2], y2: p.bbox[3],
+                confidence: p.confidence,
+                trackId: p.track_id,
+                identity: p.identity || 'Unknown',
+                identityScore: p.identity_score ?? 0,
+                label: 'person',
+                isMatch: false
+              }))
+            }));
+            app.tracks = (data.tracks || []).map((t) => ({
+              trackId: t.track_id,
+              identity: t.identity || 'Unknown',
+              identityScore: t.identity_score ?? 0,
+              firstSeen: t.first_seen,
+              lastSeen: t.last_seen,
+              firstFrame: t.first_frame ?? 0,
+              appearances: t.appearances,
+              bestConfidence: t.best_confidence,
+              bestBbox: t.best_bbox || [0, 0, 0, 0],
+              snapshot: t.snapshot || ''
+            }));
+            const bestConf = app.tracks.length ? Math.max(...app.tracks.map((t) => t.bestConfidence)) : 0;
+            ui.kpiVidMatches.textContent = String(app.tracks.length);
+            ui.kpiVidPeakSim.textContent = bestConf > 0 ? `${(bestConf * 100).toFixed(1)}%` : '—';
+            ui.kpiVidFrames.textContent = `${data.scanned_frames || app.frameResults.length}`;
+            ui.kpiVidSpeed.textContent = `${data.elapsed_ms || 0} ms`;
+            renderAllMatchOutputs();
+            if (app.tracks.length > 0) await jumpToTimestamp(app.tracks[0].firstSeen);
+            setToast(ui.videoStatusToast, `اكتمل التتبع عبر خادم FastAPI: تم تتبع <strong>${app.tracks.length}</strong> شخص بمعرّفات مستقلة.`, 'success');
+          } else {
+            app.matches = (data.matches || []).map((m, idx) => {
+              const [x1, y1, x2, y2] = m.bbox || [0, 0, 0, 0];
+              app.frameResults.push({
+                timestamp: m.timestamp,
+                frameIndex: m.frame_index ?? idx,
+                detections: [{ x1, y1, x2, y2, confidence: m.confidence, similarity: m.similarity, label: 'person', isMatch: true }]
+              });
+              return {
+                id: idx + 1,
+                timestamp: m.timestamp,
+                frameIndex: m.frame_index ?? idx,
+                similarity: m.similarity,
+                confidence: m.confidence,
+                x1, y1, x2, y2,
+                snapshot: m.snapshot || ''
+              };
             });
-            return {
-              id: idx + 1,
-              timestamp: m.timestamp,
-              frameIndex: m.frame_index ?? idx,
-              similarity: m.similarity,
-              confidence: m.confidence,
-              x1, y1, x2, y2,
-              snapshot: m.snapshot || ''
-            };
-          });
+            ui.kpiVidFrames.textContent = `${data.scanned_frames || app.matches.length}`;
+            ui.kpiVidSpeed.textContent = `${data.elapsed_ms || 0} ms`;
+            renderAllMatchOutputs();
+            if (app.matches.length > 0) await jumpToTimestamp(app.matches[0].timestamp);
+            setToast(ui.videoStatusToast, `اكتمل البحث عبر خادم FastAPI Re-ID: تم العثور على <strong>${app.matches.length}</strong> تطابق.`, 'success');
+          }
 
           ui.scanProgressBar.style.width = '100%';
           ui.scanProgressText.textContent = '100%';
-          ui.kpiVidFrames.textContent = `${data.scanned_frames || app.matches.length}`;
-          ui.kpiVidSpeed.textContent = `${data.elapsed_ms || 0} ms`;
-          renderAllMatchOutputs();
-          setToast(ui.videoStatusToast, `اكتمل البحث عبر خادم FastAPI Re-ID: تم العثور على <strong>${app.matches.length}</strong> تطابق.`, 'success');
         } catch (err) {
           setToast(ui.videoStatusToast, `تعذر الاتصال بخادم FastAPI: <strong>${err.message}</strong>. تحقق من تشغيل الخادم وتفعيل CORS.`, 'error');
         } finally {
@@ -2130,12 +2459,17 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
       }
 
       async function runVideoSearch() {
-        if (!app.targetDescriptor) {
+        const isTrack = app.videoTaskMode === 'track';
+        if (!isTrack && !app.targetDescriptor) {
           setToast(ui.videoStatusToast, 'يرجى رفع صورة الهدف المرجعية أولاً.', 'error');
           return;
         }
         if (app.videoEngineMode === 'api' && !app.isDemoMode) {
           await runVideoSearchViaAPI();
+          return;
+        }
+        if (isTrack && !app.session && !app.isDemoMode) {
+          setToast(ui.videoStatusToast, 'وضع التتبع المتعدد يتطلب تحميل نموذج <span class="font-mono">EXP001_best_final.onnx</span> أو التبديل إلى خادم بايثون.', 'error');
           return;
         }
 
@@ -2145,6 +2479,7 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         const confThresh = parseFloat(ui.vidConfSlider.value);
         const simThresh = parseFloat(ui.simSlider.value);
         const scanFps = parseFloat(ui.scanFpsSelect.value);
+        const useSahi = Boolean(ui.videoSahiChk?.checked);
         const duration = app.isDemoMode ? app.demoDuration : app.videoDuration;
         if (!duration || duration <= 0) return;
 
@@ -2159,11 +2494,14 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         app.cancelScan = false;
         app.frameResults = [];
         app.matches = [];
+        app.tracks = [];
         resetResultsUI();
         updateScanButtonState();
 
         const usingYOLO = Boolean(app.session);
-        if (!usingYOLO && !app.isDemoMode) {
+        if (isTrack) {
+          setToast(ui.videoStatusToast, `جارٍ فحص <strong>${timestamps.length}</strong> إطار بمعدل ${scanFps} FPS وتتبع كل شخص برقم <span class="font-mono">#ID</span> ثابت...`, 'info');
+        } else if (!usingYOLO && !app.isDemoMode) {
           setToast(ui.videoStatusToast, 'جارٍ الفحص عبر <strong>البحث البصري الاحتياطي</strong> (نوصي برفع <span class="font-mono">EXP001_best_final.onnx</span> لدقة كشف أعلى للأشخاص).', 'warn');
         } else {
           setToast(ui.videoStatusToast, `جارٍ فحص <strong>${timestamps.length}</strong> إطار بمعدل ${scanFps} FPS ومطابقة البصمة البصرية للهدف...`, 'info');
@@ -2175,8 +2513,10 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         grabCanvas.height = app.videoHeight;
         const grabCtx = grabCanvas.getContext('2d', { willReadFrequently: true });
 
+        const tracker = isTrack ? new BrowserPersonTracker(Math.max(4, Math.round(scanFps * 3))) : null;
         let totalMs = 0;
         let peakSim = 0;
+        let peakConf = 0;
         let matchSeq = 0;
 
         for (let idx = 0; idx < timestamps.length; idx++) {
@@ -2187,16 +2527,14 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
           let personBoxes = [];
 
           if (app.isDemoMode) {
-            // رسم الإطار التجريبي على لوحة العرض والالتقاط معاً
             const demoCtx = ui.demoVideoCanvas.getContext('2d');
             const gtBoxes = renderDemoFrame(demoCtx, 960, 540, t);
             grabCtx.drawImage(ui.demoVideoCanvas, 0, 0);
             app.demoCurrentTime = t;
 
-            // إذا كان ONNX محملاً يمكنه تشغيل YOLO، أو استخدام صناديق المشهد المولد للمطابقة البصرية الحقيقية
             if (usingYOLO) {
               try {
-                const yRes = await detectPeopleWithYOLO(grabCanvas, confThresh, 0.45);
+                const yRes = await detectPeopleWithYOLO(grabCanvas, confThresh, 0.45, useSahi);
                 personBoxes = yRes.detections.length ? yRes.detections : gtBoxes;
               } catch (_) {
                 personBoxes = gtBoxes;
@@ -2209,44 +2547,51 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
             grabCtx.drawImage(ui.cctvVideo, 0, 0, grabCanvas.width, grabCanvas.height);
 
             if (usingYOLO) {
-              const yRes = await detectPeopleWithYOLO(grabCanvas, confThresh, 0.45);
+              const yRes = await detectPeopleWithYOLO(grabCanvas, confThresh, 0.45, useSahi);
               personBoxes = yRes.detections;
             } else {
               personBoxes = fallbackSlidingWindowSearch(grabCanvas, app.targetDescriptor, simThresh);
             }
           }
 
-          // المرحلة 2: مطابقة المظهر البصري متعدد الشرائح لكل شخص مكتشف
-          const evaluated = [];
-          for (const b of personBoxes) {
-            const bw = Math.max(1, b.x2 - b.x1);
-            const bh = Math.max(1, b.y2 - b.y1);
-            const desc = extractReIDDescriptor(grabCanvas, b.x1, b.y1, bw, bh);
-            const sim = matchDescriptors(app.targetDescriptor, desc);
-            const isMatch = sim >= simThresh;
-            if (sim > peakSim) peakSim = sim;
+          let evaluated = [];
+          if (isTrack) {
+            evaluated = tracker.update(personBoxes, grabCanvas, t, idx);
+            app.tracks = tracker.getTrackSummaries();
+            for (const det of evaluated) {
+              if (det.confidence > peakConf) peakConf = det.confidence;
+            }
+          } else {
+            for (const b of personBoxes) {
+              const bw = Math.max(1, b.x2 - b.x1);
+              const bh = Math.max(1, b.y2 - b.y1);
+              const desc = extractReIDDescriptor(grabCanvas, b.x1, b.y1, bw, bh);
+              const sim = matchDescriptors(app.targetDescriptor, desc);
+              const isMatch = sim >= simThresh;
+              if (sim > peakSim) peakSim = sim;
 
-            const det = {
-              x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2,
-              confidence: b.confidence,
-              similarity: sim,
-              label: 'person',
-              isMatch
-            };
-            evaluated.push(det);
-
-            if (isMatch) {
-              matchSeq++;
-              const snap = createSnapshotDataUrl(grabCanvas, det);
-              app.matches.push({
-                id: matchSeq,
-                timestamp: t,
-                frameIndex: idx,
+              const det = {
+                x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2,
+                confidence: b.confidence,
                 similarity: sim,
-                confidence: det.confidence,
-                x1: det.x1, y1: det.y1, x2: det.x2, y2: det.y2,
-                snapshot: snap
-              });
+                label: 'person',
+                isMatch
+              };
+              evaluated.push(det);
+
+              if (isMatch) {
+                matchSeq++;
+                const snap = createSnapshotDataUrl(grabCanvas, det);
+                app.matches.push({
+                  id: matchSeq,
+                  timestamp: t,
+                  frameIndex: idx,
+                  similarity: sim,
+                  confidence: det.confidence,
+                  x1: det.x1, y1: det.y1, x2: det.x2, y2: det.y2,
+                  snapshot: snap
+                });
+              }
             }
           }
 
@@ -2263,8 +2608,10 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
           updatePlayheadUI(t);
           ui.scanProgressBar.style.width = `${pct}%`;
           ui.scanProgressText.textContent = `${pct}% (${formatTimeShort(t)})`;
-          ui.kpiVidMatches.textContent = String(app.matches.length);
-          ui.kpiVidPeakSim.textContent = peakSim > 0 ? `${(peakSim * 100).toFixed(1)}%` : '—';
+          ui.kpiVidMatches.textContent = String(isTrack ? app.tracks.length : app.matches.length);
+          ui.kpiVidPeakSim.textContent = isTrack
+            ? (peakConf > 0 ? `${(peakConf * 100).toFixed(1)}%` : '—')
+            : (peakSim > 0 ? `${(peakSim * 100).toFixed(1)}%` : '—');
           ui.kpiVidFrames.textContent = `${idx + 1} / ${timestamps.length}`;
           ui.kpiVidSpeed.textContent = `${(totalMs / (idx + 1)).toFixed(0)} ms • ${pct}%`;
 
@@ -2279,9 +2626,21 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         renderAllMatchOutputs();
 
         if (app.cancelScan) {
-          setToast(ui.videoStatusToast, `تم إيقاف الفحص يدوياً بعد معالجة ${app.frameResults.length} إطار — رُصد <strong>${app.matches.length}</strong> تطابق حتى لحظة التوقف.`, 'warn');
+          setToast(
+            ui.videoStatusToast,
+            isTrack
+              ? `تم إيقاف التتبع يدوياً بعد ${app.frameResults.length} إطار — تم تتبع <strong>${app.tracks.length}</strong> شخص.`
+              : `تم إيقاف الفحص يدوياً بعد معالجة ${app.frameResults.length} إطار — رُصد <strong>${app.matches.length}</strong> تطابق حتى لحظة التوقف.`,
+            'warn'
+          );
+        } else if (isTrack) {
+          if (app.tracks.length > 0) {
+            await jumpToTimestamp(app.tracks[0].firstSeen);
+            setToast(ui.videoStatusToast, `اكتمل التتبع بنجاح! تم تتبع <strong>${app.tracks.length}</strong> شخص وإعطاء كل شخص رقم <span class="font-mono">#ID</span> ثابتاً عبر الإطارات.`, 'success');
+          } else {
+            setToast(ui.videoStatusToast, 'اكتمل الفحص ولم يتم رصد أشخاص. جرّب خفض عتبة الثقة أو تفعيل خيار <strong>SAHI</strong> لفيديوهات 4K.', 'warn');
+          }
         } else if (app.matches.length > 0) {
-          // القفز لأول لحظة ظهور للهدف لعرضها فوراً
           await jumpToTimestamp(app.matches[0].timestamp);
           setToast(ui.videoStatusToast, `اكتمل الفحص بنجاح! تم رصد الهدف <strong>${app.matches.length}</strong> مرة (أعلى تطابق <strong>${(peakSim * 100).toFixed(1)}%</strong>). اضغط على أي علامة بالخط الزمني للمعاينة.`, 'success');
         } else {
@@ -2359,6 +2718,31 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
             ctx.textBaseline = 'middle';
             ctx.textAlign = 'left';
             ctx.fillText(badge, tx + padX, ty + tagH / 2 + 1);
+          } else if (d.trackId != null) {
+            // شخص متتبَّع برقم ID ثابت ولون مميز
+            const tColor = getTrackColor(d.trackId);
+            ctx.fillStyle = `${tColor}22`;
+            ctx.fillRect(d.x1, d.y1, bw, bh);
+
+            ctx.strokeStyle = tColor;
+            ctx.lineWidth = baseLw * 1.4;
+            ctx.strokeRect(d.x1, d.y1, bw, bh);
+
+            const hasIdName = d.identity && d.identity !== 'Unknown';
+            const idPart = hasIdName ? d.identity : 'person';
+            const badge = `#${d.trackId} ${idPart} ${Math.round(d.confidence * 100)}%`;
+            ctx.font = `700 ${Math.max(12, fontSize - 1)}px "IBM Plex Sans Arabic", sans-serif`;
+            const tw = ctx.measureText(badge).width;
+            const padX = 7, tagH = fontSize + 7, tagW = tw + padX * 2;
+            const tx = Math.max(0, Math.min(d.x1, W - tagW));
+            const ty = d.y1 - tagH - 2 >= 0 ? d.y1 - tagH - 2 : d.y1 + 2;
+
+            ctx.fillStyle = tColor;
+            ctx.fillRect(tx, ty, tagW, tagH);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+            ctx.fillText(badge, tx + padX, ty + tagH / 2 + 0.5);
           } else {
             // أشخاص آخرون: أخضر زمردي هادئ (#0D7A5F)
             ctx.fillStyle = 'rgba(13, 122, 95, 0.08)';
@@ -2430,6 +2814,10 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
             const best = Math.max(...fr.detections.filter((d) => d.isMatch).map((d) => d.similarity));
             marker.className = 'absolute top-1 bottom-1 w-2.5 -translate-x-1/2 rounded-[3px] bg-[#B91C1C] hover:bg-[#991B1B] border border-[#FACC15] shadow-sm transition-transform hover:scale-125 cursor-pointer z-20';
             marker.title = `★ ظهور الهدف عند ${formatTime(fr.timestamp)} — تطابق ${Math.round(best * 100)}%`;
+          } else if (fr.detections.some((d) => d.trackId != null)) {
+            const ids = fr.detections.map((d) => `#${d.trackId}`).join(', ');
+            marker.className = 'absolute top-1.5 bottom-1.5 w-2 -translate-x-1/2 rounded-[3px] bg-[#0F2744] hover:bg-[#C59B27] border border-white/70 shadow-sm cursor-pointer z-10';
+            marker.title = `الأشخاص (${ids}) عند ${formatTime(fr.timestamp)}`;
           } else {
             marker.className = 'absolute bottom-1 h-2.5 w-1.5 -translate-x-1/2 rounded-sm bg-[#0D7A5F]/65 hover:bg-[#0D7A5F] cursor-pointer z-10';
             marker.title = `شخص آخر عند ${formatTime(fr.timestamp)}`;
@@ -2500,6 +2888,7 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
       });
 
       function resetResultsUI() {
+        const isTrack = app.videoTaskMode === 'track';
         ui.kpiVidMatches.textContent = '0';
         ui.kpiVidPeakSim.textContent = '—';
         ui.kpiVidFrames.textContent = '0 / 0';
@@ -2507,16 +2896,109 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         ui.scanProgressBar.style.width = '0%';
         ui.scanProgressText.textContent = '0% (00:00)';
         ui.timelineMarkersLayer.innerHTML = '';
-        ui.matchesCountBadge.textContent = '0 تطابق';
+        ui.matchesCountBadge.textContent = isTrack ? '0 شخص' : '0 تطابق';
+        ui.matchesCountBadge.className = isTrack
+          ? 'px-2.5 py-1 rounded-[6px] bg-[#EBF0F7] border border-[#CBD5E1] text-[#0F2744] text-xs font-mono font-bold'
+          : 'px-2.5 py-1 rounded-[6px] bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-xs font-mono font-bold';
         ui.snapshotStripWrap.classList.add('hidden');
         ui.snapshotStrip.innerHTML = '';
         ui.exportReportJsonBtn.disabled = true;
         ui.exportTimelineCsvBtn.disabled = true;
-        ui.matchesTbody.innerHTML = '<tr><td colspan="6" class="py-8 px-4 text-center text-[#64748B]">لا توجد مطابقات معروضة حالياً.</td></tr>';
+        ui.matchesThead.innerHTML = isTrack
+          ? `<tr>
+               <th class="py-2.5 px-3.5">اللقطة</th>
+               <th class="py-2.5 px-3.5">المعرّف (ID)</th>
+               <th class="py-2.5 px-3.5">أول ظهور ← آخر ظهور</th>
+               <th class="py-2.5 px-3.5">أعلى ثقة</th>
+               <th class="py-2.5 px-3.5">الإحداثيات [x1, y1, x2, y2]</th>
+               <th class="py-2.5 px-3.5">الإطارات</th>
+             </tr>`
+          : `<tr>
+               <th class="py-2.5 px-3.5">اللقطة</th>
+               <th class="py-2.5 px-3.5">الطابع الزمني</th>
+               <th class="py-2.5 px-3.5 min-w-[155px]">نسبة التطابق (Similarity)</th>
+               <th class="py-2.5 px-3.5">ثقة الكشف</th>
+               <th class="py-2.5 px-3.5">الإحداثيات [x1, y1, x2, y2]</th>
+               <th class="py-2.5 px-3.5">رقم الإطار</th>
+             </tr>`;
+        ui.matchesTbody.innerHTML = isTrack
+          ? '<tr><td colspan="6" class="py-8 px-4 text-center text-[#64748B]">لم يتم تتبع أي أشخاص بعد. اضغط «بدء تتبع الأشخاص (ID)» أو شغّل العرض التجريبي.</td></tr>'
+          : '<tr><td colspan="6" class="py-8 px-4 text-center text-[#64748B]">لا توجد مطابقات معروضة حالياً.</td></tr>';
       }
 
       function renderAllMatchOutputs() {
         renderTimelineMarkers();
+        if (app.videoTaskMode === 'track') {
+          const trs = app.tracks;
+          ui.matchesCountBadge.textContent = `${trs.length} شخص`;
+          ui.exportReportJsonBtn.disabled = app.frameResults.length === 0;
+          ui.exportTimelineCsvBtn.disabled = trs.length === 0;
+
+          if (!trs.length) {
+            ui.snapshotStripWrap.classList.add('hidden');
+            ui.matchesTbody.innerHTML = '<tr><td colspan="6" class="py-8 px-4 text-center text-[#64748B]">لم يتم رصد أشخاص في الإطارات المفحوصة.</td></tr>';
+            return;
+          }
+
+          ui.snapshotStripWrap.classList.remove('hidden');
+          ui.snapshotStrip.innerHTML = trs.map((t) => {
+            const col = getTrackColor(t.trackId);
+            const hasId = t.identity && t.identity !== 'Unknown';
+            return `
+              <button type="button" data-seek="${t.firstSeen}"
+                class="snap-card shrink-0 w-28 rounded-[8px] bg-white border-2 hover:shadow-md overflow-hidden text-right shadow-sm transition-all cursor-pointer" style="border-color:${col}">
+                <div class="h-24 bg-[#141B24] flex items-center justify-center overflow-hidden">
+                  ${t.snapshot ? `<img src="${t.snapshot}" alt="شخص #${t.trackId}" class="max-h-full max-w-full object-contain" />` : '<span class="text-[10px] text-slate-400">لقطة</span>'}
+                </div>
+                <div class="p-1.5">
+                  <div class="flex items-center justify-between text-[10px] font-mono">
+                    <span class="px-1.5 py-0.5 rounded text-white font-bold" style="background:${col}">#${t.trackId}</span>
+                    <span class="font-bold text-[#0F2744]" dir="ltr">${formatTime(t.firstSeen)}</span>
+                  </div>
+                  <div class="text-[9px] text-[#64748B] mt-0.5 truncate">${hasId ? t.identity : `${t.appearances} إطار`}</div>
+                </div>
+              </button>
+            `;
+          }).join('');
+
+          ui.snapshotStrip.querySelectorAll('.snap-card').forEach((btn) => {
+            btn.addEventListener('click', () => jumpToTimestamp(parseFloat(btn.dataset.seek)));
+          });
+
+          ui.matchesTbody.innerHTML = trs.map((t) => {
+            const col = getTrackColor(t.trackId);
+            const hasId = t.identity && t.identity !== 'Unknown';
+            const confPct = (t.bestConfidence * 100).toFixed(1);
+            const [bx1, by1, bx2, by2] = t.bestBbox || [0, 0, 0, 0];
+            const coords = `[${Math.round(bx1)}, ${Math.round(by1)}, ${Math.round(bx2)}, ${Math.round(by2)}]`;
+            return `
+              <tr data-seek="${t.firstSeen}" class="match-row hover:bg-[#FEF9E7] transition-colors cursor-pointer">
+                <td class="py-2 px-3.5">
+                  <div class="w-11 h-14 rounded-[6px] bg-[#141B24] border-2 overflow-hidden flex items-center justify-center" style="border-color:${col}">
+                    ${t.snapshot ? `<img src="${t.snapshot}" alt="#${t.trackId}" class="max-w-full max-h-full object-contain" />` : '—'}
+                  </div>
+                </td>
+                <td class="py-2 px-3.5">
+                  <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-white font-mono font-bold text-[11px]" style="background:${col}">
+                    #${t.trackId} ${hasId ? t.identity : 'person'}
+                  </span>
+                </td>
+                <td class="py-2 px-3.5 font-mono text-[#0F2744] font-semibold" dir="ltr">
+                  ${formatTime(t.firstSeen)} → ${formatTime(t.lastSeen)}
+                </td>
+                <td class="py-2 px-3.5 font-mono font-semibold text-[#0D7A5F]">${confPct}%</td>
+                <td class="py-2 px-3.5 font-mono text-[#334155]" dir="ltr">${coords}</td>
+                <td class="py-2 px-3.5 font-mono text-[#64748B]">${t.appearances} إطار</td>
+              </tr>
+            `;
+          }).join('');
+
+          ui.matchesTbody.querySelectorAll('.match-row').forEach((row) => {
+            row.addEventListener('click', () => jumpToTimestamp(parseFloat(row.dataset.seek)));
+          });
+          return;
+        }
+
         const ms = app.matches;
         ui.matchesCountBadge.textContent = `${ms.length} تطابق`;
         ui.exportReportJsonBtn.disabled = app.frameResults.length === 0;
@@ -2609,20 +3091,33 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
       });
 
       ui.exportReportJsonBtn.addEventListener('click', () => {
+        const isTrack = app.videoTaskMode === 'track';
         const payload = {
-          system: 'AI CCTV Target Search (YOLO11n)',
+          system: isTrack ? 'AI CCTV Person Tracker (YOLO11n)' : 'AI CCTV Target Search (YOLO11n)',
+          mode: app.videoTaskMode,
           experiment: 'EXP-001-Clean-Baseline-GPU',
           model: app.session ? app.modelFileName : (app.isDemoMode ? 'DEMO_ENGINE' : 'VISUAL_FALLBACK'),
-          target_image: app.targetImageName,
+          target_image: isTrack ? null : app.targetImageName,
           video: app.isDemoMode ? 'demo_cctv_corridor_15s' : (app.videoFile ? app.videoFile.name : ''),
           settings: {
             confidence: parseFloat(ui.vidConfSlider.value),
-            similarity_threshold: parseFloat(ui.simSlider.value),
-            scan_fps: parseFloat(ui.scanFpsSelect.value)
+            similarity_threshold: isTrack ? null : parseFloat(ui.simSlider.value),
+            scan_fps: parseFloat(ui.scanFpsSelect.value),
+            sahi: Boolean(ui.videoSahiChk?.checked)
           },
           total_scanned_frames: app.frameResults.length,
-          total_matches: app.matches.length,
-          matches: app.matches.map((m) => ({
+          total_unique_tracks: isTrack ? app.tracks.length : undefined,
+          tracks: isTrack ? app.tracks.map((t) => ({
+            track_id: t.trackId,
+            identity: t.identity,
+            first_seen_sec: t.firstSeen,
+            last_seen_sec: t.lastSeen,
+            appearances: t.appearances,
+            best_confidence: Number(t.bestConfidence.toFixed(4)),
+            best_bbox_xyxy: t.bestBbox.map((v) => Math.round(v))
+          })) : undefined,
+          total_matches: isTrack ? undefined : app.matches.length,
+          matches: isTrack ? undefined : app.matches.map((m) => ({
             id: m.id,
             timestamp_sec: m.timestamp,
             timestamp_formatted: formatTime(m.timestamp),
@@ -2636,29 +3131,45 @@ async def predict_single(image: UploadFile = File(...), conf: float = Form(0.25)
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.download = `cctv_target_report_${Date.now()}.json`;
+        a.download = `${isTrack ? 'cctv_tracks_report' : 'cctv_target_report'}_${Date.now()}.json`;
         a.href = url;
         a.click();
         URL.revokeObjectURL(url);
       });
 
       ui.exportTimelineCsvBtn.addEventListener('click', () => {
-        const header = 'ID,Timestamp,Seconds,FrameIndex,SimilarityPct,DetectionConfPct,x1,y1,x2,y2\n';
-        const rows = app.matches.map((m) =>
-          [
-            m.id,
-            formatTime(m.timestamp),
-            m.timestamp.toFixed(2),
-            m.frameIndex,
-            (m.similarity * 100).toFixed(2),
-            (m.confidence * 100).toFixed(2),
-            Math.round(m.x1), Math.round(m.y1), Math.round(m.x2), Math.round(m.y2)
-          ].join(',')
-        ).join('\n');
-        const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8' });
+        const isTrack = app.videoTaskMode === 'track';
+        let csvText = '';
+        if (isTrack) {
+          const header = 'TrackID,Identity,FirstSeenSec,LastSeenSec,Appearances,BestConfPct,x1,y1,x2,y2\n';
+          const rows = app.tracks.map((t) => {
+            const [x1, y1, x2, y2] = t.bestBbox || [0, 0, 0, 0];
+            return [
+              t.trackId, t.identity, t.firstSeen.toFixed(2), t.lastSeen.toFixed(2),
+              t.appearances, (t.bestConfidence * 100).toFixed(2),
+              Math.round(x1), Math.round(y1), Math.round(x2), Math.round(y2)
+            ].join(',');
+          }).join('\n');
+          csvText = header + rows;
+        } else {
+          const header = 'ID,Timestamp,Seconds,FrameIndex,SimilarityPct,DetectionConfPct,x1,y1,x2,y2\n';
+          const rows = app.matches.map((m) =>
+            [
+              m.id,
+              formatTime(m.timestamp),
+              m.timestamp.toFixed(2),
+              m.frameIndex,
+              (m.similarity * 100).toFixed(2),
+              (m.confidence * 100).toFixed(2),
+              Math.round(m.x1), Math.round(m.y1), Math.round(m.x2), Math.round(m.y2)
+            ].join(',')
+          ).join('\n');
+          csvText = header + rows;
+        }
+        const blob = new Blob(['\uFEFF' + csvText], { type: 'text/csv;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.download = `cctv_appearance_timeline_${Date.now()}.csv`;
+        a.download = `${isTrack ? 'cctv_tracks_timeline' : 'cctv_appearance_timeline'}_${Date.now()}.csv`;
         a.href = url;
         a.click();
         URL.revokeObjectURL(url);
